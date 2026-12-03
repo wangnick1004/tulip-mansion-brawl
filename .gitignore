@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+
+# Blender 的原始匯出檔，是中間產物。
+# 真正會上線的是 optimize.sh 處理後的 public/models/，那個要進版控，
+# 因為 CI 環境沒有 Blender，不會重新建模。
+blender/out/
+
+# 課程報告的草稿留在本機，不進公開倉庫。
+# 題庫引用的完整書目另外整理在 REFERENCES.md，那個有進版控。
+TBV_遊戲專案企劃書.md
+TBV_遊戲專案企劃書_v0.2_蚜蟲模擬版.md
+TBV_文獻回顧與研究框架.md
+TBV_圖譜報告.md
+TBV_策略圖譜.html

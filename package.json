@@ -1,0 +1,22 @@
+{
+  "name": "tulip-mansion-brawl",
+  "version": "0.1.0",
+  "private": true,
+  "description": "鬱金香豪宅大亂鬥 — TBV 病毒學問答對戰遊戲",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test test/*.test.js",
+    "bench": "node scripts/bench.js",
+    "assets": "blender --background --python blender/build_assets.py && ./blender/optimize.sh"
+  },
+  "dependencies": {
+    "three": "^0.186.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/cli": "^4.5.1",
+    "vite": "^6.0.0"
+  }
+}

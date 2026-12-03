@@ -1,0 +1,57 @@
+name: 部署到 GitHub Pages
+
+# 推到 main 就自動建置並上線，也可以在 Actions 頁面手動觸發。
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# GitHub Pages 的部署需要這三個權限
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 同時間只跑一個部署；新的推送會取代還在排隊的舊的
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 安裝相依套件
+        run: npm ci
+
+      # 測試不過就不要上線。模擬核心的可重現性與題庫的證據分級都靠這一關把關。
+      - name: 跑測試
+        run: npm test
+
+      # 注意：這裡**不會**重跑 Blender。.glb 是直接從 public/models/ 帶上去的，
+      # CI 環境沒有 Blender。模型改了要在本機跑 npm run assets 再 commit。
+      - name: 建置
+        run: npm run build
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

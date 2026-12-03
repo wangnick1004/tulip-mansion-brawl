@@ -1,0 +1,612 @@
+{
+  "version": "1.0.0",
+  "updated": "2026-12-03",
+  "note": "第一版完成：40 題（基礎 28、進階 12）。配比依 TBV_文獻回顧與研究框架.md 第 4 節：分類 8、傳播 12、防治 10、花色 5、歷史 5。出處編號對應該檔第 5 節。test/questions.test.js 會檢查題數與配比。",
+  "evidenceLegend": {
+    "A": "TBV 專屬的田間或實驗證據",
+    "B": "從 potyvirus 屬其他成員類推",
+    "C": "模型或推論，沒有實驗直接驗證"
+  },
+  "questions": [
+    {
+      "id": "tax-01",
+      "topic": "taxonomy",
+      "difficulty": "basic",
+      "evidence": "A",
+      "ref": "R1, P1",
+      "stem": "鬱金香碎色病毒（TBV）屬於哪一個屬？",
+      "options": ["Potyvirus 屬", "Tobamovirus 屬", "Potexvirus 屬", "Carlavirus 屬"],
+      "answer": 0,
+      "explain": "TBV 屬於 Potyviridae 科的 Potyvirus 屬，是單股正鏈 RNA 病毒，粒子呈絲狀。"
+    },
+    {
+      "id": "tax-02",
+      "topic": "taxonomy",
+      "difficulty": "basic",
+      "evidence": "A",
+      "ref": "P1",
+      "stem": "造成鬱金香花色斑駁的病毒有幾種？",
+      "options": [
+        "不只一種，是一群 potyvirus",
+        "只有 TBV 一種",
+        "兩種，TBV 與菸草鑲嵌病毒",
+        "每個品種各有專屬的一種"
+      ],
+      "answer": 0,
+      "explain": "Dekker 等人（1993）從鬱金香與百合分離出五種會造成花色斑駁的 potyvirus，包括 TBV、tulip top-breaking virus、tulip band-breaking virus、Rembrandt tulip-breaking virus 與 lily mottle virus。所以「碎色」是一個症候群，不是單一病毒的專利。"
+    },
+    {
+      "id": "tax-03",
+      "topic": "taxonomy",
+      "difficulty": "basic",
+      "evidence": "A",
+      "ref": "P2",
+      "stem": "要判斷兩個 potyvirus 分離株是不是同一個種，最常用的依據是什麼？",
+      "options": [
+        "外殼蛋白（CP）基因序列的相似度",
+        "病毒粒子的長度",
+        "感染後花瓣的顏色",
+        "蚜蟲傳播的效率"
+      ],
+      "answer": 0,
+      "explain": "ICTV 的種界定標準主要看序列相似度，實務上常用外殼蛋白基因的保守區。Ágoston 等人（2020）就是用 CP 區的親緣分析，確認 TBV、LMoV 與 ReTBV 是三個獨立的種。"
+    },
+    {
+      "id": "tax-04",
+      "topic": "taxonomy",
+      "difficulty": "advanced",
+      "evidence": "A",
+      "ref": "P3",
+      "stem": "TBV 的基因體以單一多蛋白（polyprotein）表現，外殼蛋白要靠什麼才能從多蛋白上切下來？",
+      "options": [
+        "病毒自己編碼的 NIa 蛋白酶",
+        "寄主細胞的溶體酵素",
+        "蚜蟲唾液中的蛋白酶",
+        "不需要切，CP 有獨立的啟動子"
+      ],
+      "answer": 0,
+      "explain": "Potyvirus 把整個基因體轉譯成一條多蛋白，再由病毒自己的蛋白酶切開。Ohira 等人（1994）在 TBV 外殼蛋白的 N 端找到麩醯胺酸—丙胺酸雙胜肽，這是 NIa 蛋白酶的推定切位。"
+    },
+    {
+      "id": "tax-05",
+      "topic": "taxonomy",
+      "difficulty": "advanced",
+      "evidence": "A",
+      "ref": "P5",
+      "stem": "為六種鬱金香與百合病毒設計 RT-qPCR 檢測時，每種病毒為什麼要設計兩組探針？",
+      "options": [
+        "避免病毒序列變異造成偽陰性",
+        "提高反應速度",
+        "可以同時定量病毒與寄主基因",
+        "規定每個檢測都要有重複"
+      ],
+      "answer": 0,
+      "explain": "van Gent-Pelzer 等人（2024）在兩個不同的保守區各設計一組探針。RNA 病毒變異快，單一探針碰上變異株就可能驗不出來。他們另外用寄主的 nad5 基因當內部增幅對照。"
+    },
+    {
+      "id": "trans-01",
+      "topic": "transmission",
+      "difficulty": "basic",
+      "evidence": "A",
+      "ref": "R2",
+      "stem": "TBV 在田間主要靠什麼傳播？",
+      "options": ["蚜蟲", "蜜蜂", "土壤中的線蟲", "種子"],
+      "answer": 0,
+      "explain": "TBV 由多種蚜蟲以非持續性方式傳播，也可以經由植物汁液機械傳播，並且會留存在受感染的鱗莖中。"
+    },
+    {
+      "id": "trans-02",
+      "topic": "transmission",
+      "difficulty": "basic",
+      "evidence": "B",
+      "ref": "P6",
+      "stem": "「非持續性傳播」的關鍵特徵是什麼？",
+      "options": [
+        "病毒鬆散附著在蚜蟲口針上，停留時間很短",
+        "病毒在蚜蟲體內增殖後才傳出",
+        "蚜蟲一旦帶毒就終身帶毒",
+        "病毒要經過蚜蟲的卵傳給下一代"
+      ],
+      "answer": 0,
+      "explain": "非持續性傳播的病毒只鬆散附著於口針，所以取得與接種都很快——蚜蟲只要短暫試探表皮細胞就能完成，但攜帶期也極短。這和持續性傳播（病毒進入蚜蟲體內循環、可帶毒數天至終身）完全不同。此通則來自 potyvirus 屬與其他非持續性病毒的研究。"
+    },
+    {
+      "id": "trans-03",
+      "topic": "transmission",
+      "difficulty": "basic",
+      "evidence": "B",
+      "ref": "P7, P9",
+      "stem": "Potyvirus 的蚜蟲傳播需要一個「橋樑」蛋白，連接病毒粒子與蚜蟲口針。這個蛋白是什麼？",
+      "options": ["HC-Pro（輔助成分蛋白酶）", "RNA 依賴型 RNA 聚合酶", "VPg", "P1 蛋白"],
+      "answer": 0,
+      "explain": "HC-Pro（helper component-proteinase）一端接病毒外殼蛋白、一端接蚜蟲口針。沒有 HC-Pro，病毒粒子就算在口針上也傳不出去。此機制來自 potyvirus 屬其他成員的研究。"
+    },
+    {
+      "id": "trans-04",
+      "topic": "transmission",
+      "difficulty": "basic",
+      "evidence": "B",
+      "ref": "P7, P9",
+      "stem": "外殼蛋白上負責與 HC-Pro 結合的三胺基酸 motif 是哪一個？",
+      "options": ["DAG", "KITC", "PTK", "CCC"],
+      "answer": 0,
+      "explain": "DAG（天門冬胺酸—丙胺酸—甘胺酸）位於外殼蛋白 N 端。HC-Pro 那一側則有 KITC 與 PTK 兩個 motif 參與傳播。此機制來自 potyvirus 屬其他成員的研究。"
+    },
+    {
+      "id": "trans-05",
+      "topic": "transmission",
+      "difficulty": "advanced",
+      "evidence": "B",
+      "ref": "P10",
+      "stem": "把 potyvirus 外殼蛋白的 DAG motif 突變掉，會發生什麼事？",
+      "options": [
+        "失去蚜蟲傳播能力，但病毒本身的感染力不受影響",
+        "病毒完全無法複製",
+        "病毒改由種子傳播",
+        "病毒粒子無法組裝"
+      ],
+      "answer": 0,
+      "explain": "這是「傳播能力」與「感染能力」可以分離的直接證據：DAG 突變株照樣能感染植物、照樣能機械傳播，就是蚜蟲帶不走。此機制來自 potyvirus 屬其他成員的研究。"
+    },
+    {
+      "id": "trans-06",
+      "topic": "transmission",
+      "difficulty": "advanced",
+      "evidence": "B",
+      "ref": "P7",
+      "stem": "Blanc 等人（1997）用蛋白質轉漬—覆蓋法測試 HC-Pro 與外殼蛋白的結合，得到什麼結果？",
+      "options": [
+        "HC-Pro 只與可傳播品系的外殼蛋白結合，不與不可傳播品系結合",
+        "HC-Pro 與所有品系都結合得一樣好",
+        "HC-Pro 只與病毒粒子結合，不與單體外殼蛋白結合",
+        "結合強度與蚜蟲傳播效率無關"
+      ],
+      "answer": 0,
+      "explain": "結合能力與蚜蟲傳播能力高度相關，這正是 DAG–HC-Pro 橋接模型的核心證據。他們進一步把結合區定位到外殼蛋白 N 端第 2 至 8 個殘基，共七個胺基酸，其中含 DAG motif。此機制來自 potyvirus 屬其他成員（TVMV）的研究。"
+    },
+    {
+      "id": "trans-07",
+      "topic": "transmission",
+      "difficulty": "advanced",
+      "evidence": "B",
+      "ref": "P8, P11",
+      "stem": "關於 potyvirus 蚜蟲傳播的分子機制，下列哪個說法最符合目前的證據？",
+      "options": [
+        "比單純的橋接更複雜，DAG 以外的殘基與蚜蟲種類都會影響傳播",
+        "只要有 DAG motif，任何蚜蟲都能傳播任何 potyvirus",
+        "HC-Pro 的序列完全不影響傳播專一性",
+        "傳播效率只由病毒濃度決定"
+      ],
+      "answer": 0,
+      "explain": "Seo 等人（2010）發現除了 DAG 的 G12，外殼蛋白的 H256 與 HC-Pro 的 R455 也是關鍵殘基。Dombrovsky 等人（2005）則顯示傳播專一性還取決於蚜蟲種類與 HC-Pro 的親和性。此機制來自 potyvirus 屬其他成員的研究。"
+    },
+    {
+      "id": "trans-08",
+      "topic": "transmission",
+      "difficulty": "advanced",
+      "evidence": "B",
+      "ref": "P6",
+      "stem": "病毒感染植物後，會如何間接影響蚜蟲的行為？",
+      "options": [
+        "改變揮發物與營養組成，進而影響蚜蟲的遷移、停留與取食",
+        "直接控制蚜蟲的神經系統",
+        "讓蚜蟲繁殖速度固定提高十倍",
+        "完全不影響蚜蟲行為"
+      ],
+      "answer": 0,
+      "explain": "有些寄主上，感染會讓植物對蚜蟲「吸引但不好吃」——蚜蟲被揮發物吸引來試探，卻不定居，反而有利於非持續性傳播。但這個效應的方向在不同寄主上不一致，不能一概而論。相關研究主要在 CMV 與 potyvirus 屬上進行，套到 TBV 屬於類推。"
+    },
+    {
+      "id": "ctrl-01",
+      "topic": "control",
+      "difficulty": "basic",
+      "evidence": "A",
+      "ref": "R4",
+      "stem": "1978 年維多利亞州的研究發現，下列哪個方法能有效阻止 TBV 傳播？",
+      "options": ["防蚜網罩", "化學噴霧", "屏障作物", "提早採收"],
+      "answer": 0,
+      "explain": "該研究發現化學噴霧與屏障作物都無法控制 TBV，只有防蚜網罩有效。在網罩保護下徹底拔除病株，可以清除病毒。"
+    },
+    {
+      "id": "ctrl-02",
+      "topic": "control",
+      "difficulty": "basic",
+      "evidence": "A",
+      "ref": "R4, P6",
+      "stem": "為什麼噴殺蟲劑對控制 TBV 的效果有限？",
+      "options": [
+        "蚜蟲在被殺死前，短暫試探取食就已經完成接種",
+        "殺蟲劑會被鬱金香的蠟質層擋住",
+        "蚜蟲對所有殺蟲劑都有抗藥性",
+        "殺蟲劑會殺死病毒但不會殺死蚜蟲"
+      ],
+      "answer": 0,
+      "explain": "這正是非持續性傳播最重要的防治意涵。病毒只需要幾秒到幾十秒的表皮試探就能傳播，殺蟲劑再快也來不及。所以要擋的是媒介的「接觸」，不是媒介的「存活」。"
+    },
+    {
+      "id": "ctrl-03",
+      "topic": "control",
+      "difficulty": "basic",
+      "evidence": "A",
+      "ref": "R2",
+      "stem": "為什麼白色與黃色的鬱金香品種在防治上要特別注意？",
+      "options": [
+        "它們感染後通常不顯症狀，可能成為看不出來的傳染源",
+        "它們特別容易被蚜蟲叮咬",
+        "它們感染後會死亡，造成產量損失",
+        "它們的鱗莖無法保存病毒"
+      ],
+      "answer": 0,
+      "explain": "靠肉眼拔除病株的策略，碰到不顯症狀的品種就會失效。這也說明了為什麼需要 ELISA 或 RT-PCR 這類檢測方法。"
+    },
+    {
+      "id": "ctrl-04",
+      "topic": "control",
+      "difficulty": "basic",
+      "evidence": "A",
+      "ref": "R2",
+      "stem": "受感染的鬱金香鱗莖會造成什麼問題？",
+      "options": [
+        "病毒留存在鱗莖中，下一季會再長出病株",
+        "鱗莖會立刻腐爛",
+        "病毒會從鱗莖傳到土壤，污染整片田",
+        "鱗莖會變成不帶毒的健康苗"
+      ],
+      "answer": 0,
+      "explain": "鬱金香靠鱗莖無性繁殖，病毒因此能跨季留存。這是為什麼「這一季的健康率」不等於「明年沒問題」，也是遊戲中帶毒球根設定的由來。"
+    },
+    {
+      "id": "ctrl-05",
+      "topic": "control",
+      "difficulty": "advanced",
+      "evidence": "A",
+      "ref": "R3",
+      "stem": "1985 至 1986 年美國華盛頓州的田間試驗中，TBV 的傳播與哪些蚜蟲的出現相關？",
+      "options": [
+        "Macrosiphum euphorbiae 與 Dysaphis tulipae",
+        "Myzus persicae 與 Aphis gossypii",
+        "Brevicoryne brassicae 與 Lipaphis erysimi",
+        "Aphis glycines 與 Rhopalosiphum padi"
+      ],
+      "answer": 0,
+      "explain": "該試驗觀察到傳播情形與這兩種蚜蟲的族群出現時間相關。要注意這是相關性的田間觀察，不是單一媒介的因果證明。"
+    },
+    {
+      "id": "color-01",
+      "topic": "color",
+      "difficulty": "basic",
+      "evidence": "C",
+      "ref": "P12",
+      "stem": "【假說】2025 年發表的數學模型，用什麼機制解釋鬱金香花瓣上的條紋？",
+      "options": [
+        "病毒抑制花青素表現，形成類似 Turing 不穩定性的活化子—受質機制，再加上位置資訊機制",
+        "病毒直接把花瓣細胞染成白色",
+        "蚜蟲取食的痕跡形成條紋",
+        "花瓣受傷後產生癒傷組織"
+      ],
+      "answer": 0,
+      "explain": "【這是模型，不是已驗證的分子機制】Wong、Carrero 與 Hillen（2025）的模型把病毒抑制花青素與病毒自身增殖耦合起來，在生長中的花瓣域上解出條紋圖樣。模型能產生正確的圖樣，不等於機制已被實驗證實。"
+    },
+    {
+      "id": "color-02",
+      "topic": "color",
+      "difficulty": "advanced",
+      "evidence": "C",
+      "ref": "P12, R6",
+      "stem": "【假說】關於 TBV 造成花色斑駁的分子機制，目前的研究狀態是什麼？",
+      "options": [
+        "沒有實驗直接證明 TBV 作用在 MBW 複合體的哪一個節點",
+        "已確認 TBV 抑制 TgMYB4 基因",
+        "已確認 TBV 的 HC-Pro 直接結合花青素合成酶",
+        "已確認 TBV 刪除了花青素合成的基因"
+      ],
+      "answer": 0,
+      "explain": "鬱金香的花青素合成由 MYB–bHLH–WD40（MBW）複合體調控，這部分有文獻支持。但 TBV 究竟作用在哪個節點，目前沒有直接證據。2025 年的數學模型只假設「病毒抑制花青素表現」，沒有指明分子標的。"
+    },
+    {
+      "id": "color-03",
+      "topic": "color",
+      "difficulty": "advanced",
+      "evidence": "C",
+      "ref": "P13",
+      "stem": "【延伸】反向雙色水仙的色斑案例，對理解鬱金香碎色有什麼啟示？",
+      "options": [
+        "病毒造成色斑的途徑不只一種，水仙的色斑基於類胡蘿蔔素而非花青素",
+        "證明所有花卉的色斑都由 potyvirus 造成",
+        "證明鬱金香的色斑也是類胡蘿蔔素造成的",
+        "證明色斑與病毒無關"
+      ],
+      "answer": 0,
+      "explain": "Hunter 等人（2011）發現水仙的色斑與 Narcissus mosaic virus（一種 potexvirus，不是 potyvirus）相關，而且基於類胡蘿蔔素。水仙這個發現本身是實驗證據，但把它延伸到鬱金香只是假說——色素系統與病毒類群都不同，不能直接套用。"
+    },
+    {
+      "id": "hist-01",
+      "topic": "history",
+      "difficulty": "basic",
+      "evidence": "A",
+      "ref": "R2",
+      "stem": "最早描述鬱金香花色斑駁現象的是誰？在哪一年？",
+      "options": [
+        "Carolus Clusius，1576 年",
+        "Carl Linnaeus，1753 年",
+        "Martinus Beijerinck，1898 年",
+        "Dorothy Cayley，1928 年"
+      ],
+      "answer": 0,
+      "explain": "Clusius 在 1576 年就記載了這種症狀。但當時完全不知道那是病毒感染——人們把它當成珍貴的品種變異。"
+    },
+    {
+      "id": "hist-02",
+      "topic": "history",
+      "difficulty": "basic",
+      "evidence": "A",
+      "ref": "P12",
+      "stem": "人類從最早描述鬱金香碎色，到確認它是病毒感染，中間隔了多久？",
+      "options": [
+        "超過三百年（1576 年描述，1928 年才確認是病毒）",
+        "不到十年",
+        "約五十年",
+        "至今仍未確認"
+      ],
+      "answer": 0,
+      "explain": "這是病毒病史上很特別的案例：病徵被當成商品價值追求了三百多年，才被確認是疾病。條紋的形成機制則要到 2025 年才有第一個完整的數學模型。"
+    },
+    {
+      "id": "hist-03",
+      "topic": "history",
+      "difficulty": "advanced",
+      "evidence": "A",
+      "ref": "P2",
+      "stem": "從產業角度看，鬱金香碎色在今天的地位是什麼？",
+      "options": [
+        "是現代鬱金香栽培中經濟上最重要的病毒病",
+        "已經完全根除，只剩歷史意義",
+        "被視為增加價值的優良性狀",
+        "只影響觀賞，不影響產值"
+      ],
+      "answer": 0,
+      "explain": "Ágoston 等人（2020）開宗明義就指出這一點。諷刺的是，十七世紀讓鬱金香價格飆上天的特徵，現在是產業要花錢防治的病害。"
+    },
+    {
+      "id": "tax-06",
+      "topic": "taxonomy",
+      "difficulty": "basic",
+      "evidence": "A",
+      "ref": "P3",
+      "stem": "TBV 的遺傳物質是什麼？",
+      "options": [
+        "RNA，而且 3' 端帶有 poly(A) 尾",
+        "雙股 DNA",
+        "單股 DNA",
+        "環狀的雙股 RNA"
+      ],
+      "answer": 0,
+      "explain": "Ohira 等人（1994）從 TBV 的 RNA 反轉錄出 cDNA 並定序，在 3' 端找到非轉譯區與 poly(A) 尾。Potyvirus 都是單股正鏈 RNA 病毒，基因體可以直接當作 mRNA 轉譯。"
+    },
+    {
+      "id": "tax-07",
+      "topic": "taxonomy",
+      "difficulty": "basic",
+      "evidence": "A",
+      "ref": "P2, P5",
+      "stem": "要確認田間的鬱金香是不是感染了 TBV，常用哪兩類方法？",
+      "options": [
+        "血清學的 ELISA 與分子的 RT-PCR",
+        "只看花瓣的外觀",
+        "測量植株高度與鱗莖重量",
+        "把汁液塗在指示植物上等一年"
+      ],
+      "answer": 0,
+      "explain": "Ágoston 等人（2020）就是用 ELISA 與 RT-PCR 鑑定匈牙利的 32 個樣本。近年還有針對六種鬱金香與百合病毒的 RT-qPCR 多重檢測，可用於檢疫、調查與診斷。"
+    },
+    {
+      "id": "tax-08",
+      "topic": "taxonomy",
+      "difficulty": "basic",
+      "evidence": "A",
+      "ref": "P1, P2",
+      "stem": "除了 TBV，下列哪一種病毒也會造成鬱金香的花色斑駁？",
+      "options": [
+        "Lily mottle virus（LMoV）",
+        "菸草鑲嵌病毒（TMV）",
+        "小黃瓜嵌紋病毒（CMV）",
+        "馬鈴薯 Y 病毒（PVY）"
+      ],
+      "answer": 0,
+      "explain": "LMoV 是百合的重要病毒，但也會造成鬱金香的花色斑駁。匈牙利的調查在碎色鬱金香上同時找到 TBV、LMoV 與 Rembrandt tulip-breaking virus 三種 potyvirus。"
+    },
+    {
+      "id": "trans-09",
+      "topic": "transmission",
+      "difficulty": "basic",
+      "evidence": "A",
+      "ref": "R2",
+      "stem": "除了蚜蟲以外，TBV 還能透過什麼方式傳播？",
+      "options": [
+        "植物汁液的機械傳播",
+        "空氣中的飛沫",
+        "土壤中的真菌",
+        "雨水沖刷"
+      ],
+      "answer": 0,
+      "explain": "TBV 可以經由汁液機械傳播，所以修剪、採收等農事操作若沒有消毒工具，也可能把病毒帶到健康株上。這也是實驗室能用接種方式做試驗的原因。"
+    },
+    {
+      "id": "trans-10",
+      "topic": "transmission",
+      "difficulty": "basic",
+      "evidence": "B",
+      "ref": "P6",
+      "stem": "蚜蟲要取得非持續性傳播的病毒，需要怎樣的取食行為？",
+      "options": [
+        "短暫試探表皮細胞就夠了，不需要長時間取食",
+        "必須在韌皮部持續吸食好幾小時",
+        "必須把整片葉子咬碎吞下",
+        "必須先在病株上產卵"
+      ],
+      "answer": 0,
+      "explain": "非持續性傳播的病毒附著在口針上，蚜蟲用口針短暫試探（probing）表皮細胞就能取得與接種。這正是噴藥來不及阻止傳播的原因。此通則來自 potyvirus 屬與其他非持續性病毒的研究。"
+    },
+    {
+      "id": "trans-11",
+      "topic": "transmission",
+      "difficulty": "basic",
+      "evidence": "B",
+      "ref": "P9",
+      "stem": "HC-Pro 上與蚜蟲傳播有關的兩個 motif 是哪些？",
+      "options": ["KLSC 與 PTK", "DAG 與 NIa", "CCC 與 poly(A)", "VPg 與 P1"],
+      "answer": 0,
+      "explain": "橋接模型的兩端各有自己的 motif：外殼蛋白那一側是 DAG，HC-Pro 那一側則有 KLSC（部分病毒寫作 KITC）與 PTK。此機制來自 potyvirus 屬其他成員的研究。"
+    },
+    {
+      "id": "trans-12",
+      "topic": "transmission",
+      "difficulty": "basic",
+      "evidence": "A",
+      "ref": "R2, R3",
+      "stem": "TBV 是由單一種蚜蟲傳播，還是多種？",
+      "options": [
+        "多種蚜蟲都能傳播",
+        "只有一種專一的蚜蟲能傳播",
+        "不是蚜蟲傳播，是薊馬",
+        "只有有翅型的蚜蟲能傳播"
+      ],
+      "answer": 0,
+      "explain": "TBV 由多種蚜蟲傳播。這讓防治更困難——不能只針對單一種昆蟲下手，也是物理屏障比化學防治有效的原因之一。"
+    },
+    {
+      "id": "ctrl-06",
+      "topic": "control",
+      "difficulty": "basic",
+      "evidence": "A",
+      "ref": "R4",
+      "stem": "1978 年維多利亞州的研究中，屏障作物（barrier crop）對 TBV 的效果如何？",
+      "options": [
+        "無法控制 TBV",
+        "效果比防蚜網還好",
+        "可以完全阻斷傳播",
+        "只在冬季有效"
+      ],
+      "answer": 0,
+      "explain": "該研究測試了化學噴霧與屏障作物，兩者都無法控制 TBV，只有防蚜網罩有效。屏障作物的概念是讓蚜蟲先在無關的作物上「卸載」病毒，但對 TBV 並不管用。"
+    },
+    {
+      "id": "ctrl-07",
+      "topic": "control",
+      "difficulty": "basic",
+      "evidence": "A",
+      "ref": "R2, P5",
+      "stem": "為什麼只靠肉眼挑出病株並不足以清除 TBV？",
+      "options": [
+        "有些品種感染後不顯症狀，必須靠檢測才找得出來",
+        "病株的症狀要到採收後才出現",
+        "肉眼看不出花色的差異",
+        "病株會在被發現前自己死亡"
+      ],
+      "answer": 0,
+      "explain": "白色與黃色品種常常無症狀。要把這些隱藏的傳染源找出來，就得靠 ELISA 或 RT-PCR 這類檢測方法，這也是球根認證制度存在的理由。"
+    },
+    {
+      "id": "ctrl-08",
+      "topic": "control",
+      "difficulty": "basic",
+      "evidence": "A",
+      "ref": "R5",
+      "stem": "蚜蟲傳播的病毒每年對球根花卉產業造成多大的損失？",
+      "options": ["數百萬歐元", "不到一萬歐元", "約一千歐元", "沒有可量化的損失"],
+      "answer": 0,
+      "explain": "這是一個仍在持續的產業問題，不只是歷史故事。損失來自病株淘汰、產量下降與出口檢疫受阻。"
+    },
+    {
+      "id": "ctrl-09",
+      "topic": "control",
+      "difficulty": "basic",
+      "evidence": "A",
+      "ref": "R4, P6",
+      "stem": "從非持續性傳播的特性推論，防治 TBV 的核心應該放在哪裡？",
+      "options": [
+        "阻止蚜蟲接觸植株",
+        "盡快殺死田間所有蚜蟲",
+        "提高植株的營養以增強抵抗力",
+        "延後採收時間"
+      ],
+      "answer": 0,
+      "explain": "要擋的是媒介的「接觸」，不是媒介的「存活」。因為蚜蟲只要短暫試探就完成接種，殺蟲劑再有效也來不及；而防蚜網從一開始就不讓蚜蟲碰到植株。"
+    },
+    {
+      "id": "ctrl-10",
+      "topic": "control",
+      "difficulty": "advanced",
+      "evidence": "A",
+      "ref": "P4",
+      "stem": "日本富山縣的研究團隊發現 TBV 比 TBBV 普遍得多之後，提出了什麼管理方向？",
+      "options": [
+        "開發 TBV 的弱毒株，用於防治碎色病害",
+        "全面改種白色與黃色品種",
+        "停止鬱金香球根的出口",
+        "改用殺蟲劑輪替策略"
+      ],
+      "answer": 0,
+      "explain": "他們在 55 株碎色鬱金香中發現 54 株帶 TBV、只有 4 株帶 TBBV，因此認為應該針對 TBV 開發弱毒株（attenuated virus）。弱毒株的原理是先讓植株感染不致病的病毒株，藉此排除強毒株，也就是交叉保護（cross protection）。"
+    },
+    {
+      "id": "color-04",
+      "topic": "color",
+      "difficulty": "basic",
+      "evidence": "A",
+      "ref": "R6",
+      "stem": "鬱金香花瓣的紅色與紫色主要來自哪一類色素？",
+      "options": ["花青素（anthocyanin）", "類胡蘿蔔素", "葉綠素", "甜菜紅素"],
+      "answer": 0,
+      "explain": "鬱金香的花青素合成由 MYB–bHLH–WD40（MBW）複合體調控。碎色症狀被認為與花青素的分布改變有關，但 TBV 究竟作用在哪個節點仍未確定。"
+    },
+    {
+      "id": "color-05",
+      "topic": "color",
+      "difficulty": "basic",
+      "evidence": "A",
+      "ref": "P2",
+      "stem": "「鬱金香碎色」在植株上的典型外觀是什麼？",
+      "options": [
+        "花瓣出現不規則的火焰狀與羽毛狀斑紋，葉片出現鑲嵌",
+        "整朵花變成純白色",
+        "花瓣邊緣焦枯捲曲",
+        "莖部出現黑色壞疽斑"
+      ],
+      "answer": 0,
+      "explain": "花瓣的斑紋不規則且無法預測，正是這種不可複製的特性讓十七世紀的碎色品種格外搶手。葉片上的鑲嵌症狀則是判斷病毒感染的重要線索。"
+    },
+    {
+      "id": "hist-04",
+      "topic": "history",
+      "difficulty": "basic",
+      "evidence": "A",
+      "ref": "P4",
+      "stem": "日本富山縣每年出貨約 5000 萬顆鬱金香球根，碎色等鑲嵌病害對當地造成什麼影響？",
+      "options": [
+        "限制了球根的生產",
+        "提高了球根的售價",
+        "完全沒有影響",
+        "只影響觀光，不影響生產"
+      ],
+      "answer": 0,
+      "explain": "富山縣是日本最主要的鬱金香球根產地之一。由病毒造成的鑲嵌病害會讓球根無法通過品質標準，直接壓縮產量。"
+    },
+    {
+      "id": "hist-05",
+      "topic": "history",
+      "difficulty": "advanced",
+      "evidence": "A",
+      "ref": "R2",
+      "stem": "鬱金香靠鱗莖進行無性繁殖，這件事為什麼對十七世紀的碎色交易特別關鍵？",
+      "options": [
+        "病毒留存在鱗莖中，碎色這個性狀可以一代代保留下來當作商品販售",
+        "鱗莖可以讓病毒自然消失，所以碎色品種越種越健康",
+        "鱗莖繁殖速度極快，碎色品種因此不稀有",
+        "鱗莖讓鬱金香可以用種子大量繁殖"
+      ],
+      "answer": 0,
+      "explain": "如果碎色只是隨機的突變，就無法穩定繁殖。正因為病毒會留存在鱗莖裡，買家才能確信自己買到的球根會長出一樣的斑紋——這是碎色品種能成為交易標的的前提。同樣的機制，今天則是病害跨季復發的原因。"
+    }
+  ]
+}

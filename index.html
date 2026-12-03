@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>鬱金香豪宅大亂鬥</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+
+    <!-- HUD：一律用 DOM 疊在 canvas 上，不進 three.js 場景 -->
+    <div id="hud">
+      <div id="topbar">
+        <div id="timer">08:00</div>
+        <div id="selfstat"><span id="bulbs">0</span> 球根</div>
+        <div id="status"></div>
+      </div>
+
+      <ol id="leaderboard"></ol>
+
+      <div id="cards"></div>
+
+      <div id="hint">WASD 移動 · 滑鼠瞄準 · 左鍵攻擊 · E 站上問答台 · 1/2/3 發動技能</div>
+
+      <!-- 觸控操作：只在手機顯示 -->
+      <div id="touch-ui" class="hidden">
+        <div id="stick"><div id="knob"></div></div>
+        <button id="btn-interact" aria-label="站上問答台">答題</button>
+        <button id="btn-attack" aria-label="攻擊">攻擊</button>
+      </div>
+    </div>
+
+    <!-- 直式時建議轉橫 -->
+    <div id="rotate-hint" class="hidden">橫著拿視野比較廣</div>
+
+    <!-- 答題視窗 -->
+    <div id="quiz" class="overlay hidden">
+      <div class="panel">
+        <div class="quizmeta">
+          <span id="quiz-tier"></span>
+          <span id="quiz-evidence"></span>
+          <span id="quiz-timer"></span>
+        </div>
+        <h2 id="quiz-stem"></h2>
+        <div id="quiz-options"></div>
+      </div>
+    </div>
+
+    <!-- 答錯解說 -->
+    <div id="explain" class="overlay hidden">
+      <div class="panel">
+        <h3 id="explain-title"></h3>
+        <p id="explain-answer"></p>
+        <p id="explain-body"></p>
+        <p id="explain-ref" class="ref"></p>
+      </div>
+    </div>
+
+    <!-- 選卡 -->
+    <div id="pick" class="overlay hidden">
+      <div class="panel">
+        <h2>答對了，選一張卡</h2>
+        <div id="pick-options"></div>
+      </div>
+    </div>
+
+    <!-- 結算 -->
+    <div id="result" class="overlay hidden">
+      <div class="panel wide">
+        <h2>一局結束</h2>
+        <ol id="final-board"></ol>
+        <h3>這一局答錯的題目</h3>
+        <div id="final-mistakes"></div>
+        <button id="again">再來一局</button>
+      </div>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

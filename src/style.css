@@ -1,0 +1,588 @@
+:root {
+  --bg: #1a1410;
+  --panel: rgba(28, 22, 18, 0.95);
+  --ink: #f2e9df;
+  --muted: #a89a8c;
+  --accent: #e8b84b;
+  --good: #7fc47f;
+  --bad: #e0745f;
+  --line: rgba(242, 233, 223, 0.16);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Noto Sans TC", "PingFang TC", "Hiragino Sans", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+#view {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  touch-action: none;
+}
+
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  padding: 14px;
+}
+
+#topbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+#timer {
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+#selfstat {
+  font-size: 16px;
+  color: var(--accent);
+}
+
+#selfstat span {
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+#status {
+  font-size: 14px;
+  color: var(--bad);
+}
+
+#leaderboard {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  margin: 0;
+  padding: 10px 14px;
+  list-style: none;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+  min-width: 190px;
+}
+
+#leaderboard li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+#leaderboard li.self {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+#leaderboard .bot::after {
+  content: " 電腦";
+  font-size: 10px;
+  opacity: 0.5;
+}
+
+#cards {
+  position: absolute;
+  left: 14px;
+  bottom: 44px;
+  display: flex;
+  gap: 8px;
+}
+
+.cardchip {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  min-width: 76px;
+}
+
+.cardchip .key {
+  color: var(--accent);
+  font-weight: 700;
+  margin-right: 4px;
+}
+
+.cardchip.cooling {
+  opacity: 0.4;
+}
+
+#hint {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 8, 6, 0.74);
+  backdrop-filter: blur(3px);
+  z-index: 10;
+}
+
+.overlay.hidden {
+  display: none;
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 26px 30px;
+  max-width: 620px;
+  width: calc(100% - 40px);
+}
+
+.panel.wide {
+  max-width: 760px;
+  max-height: 84vh;
+  overflow-y: auto;
+}
+
+.quizmeta {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+#quiz-timer {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.tag {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 9px;
+}
+
+.tag.hypothesis {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+#quiz h2 {
+  margin: 0 0 18px;
+  font-size: 19px;
+  line-height: 1.55;
+  font-weight: 600;
+}
+
+#quiz-options,
+#pick-options {
+  display: grid;
+  gap: 9px;
+}
+
+.opt {
+  pointer-events: auto;
+  text-align: left;
+  background: rgba(242, 233, 223, 0.05);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 12px 15px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.opt:hover {
+  background: rgba(232, 184, 75, 0.14);
+  border-color: var(--accent);
+}
+
+.opt .num {
+  color: var(--accent);
+  font-weight: 700;
+  margin-right: 8px;
+}
+
+.cardopt {
+  pointer-events: auto;
+  text-align: left;
+  background: rgba(242, 233, 223, 0.05);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 13px 16px;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.cardopt:hover {
+  border-color: var(--accent);
+}
+
+.cardopt .name {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.cardopt .name .rare {
+  font-size: 11px;
+  color: var(--accent);
+  margin-left: 7px;
+}
+
+.cardopt .know {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.55;
+  margin-top: 5px;
+}
+
+#explain h3 {
+  margin: 0 0 12px;
+  color: var(--bad);
+  font-size: 18px;
+}
+
+#explain p {
+  margin: 0 0 10px;
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+
+.ref,
+#explain .ref {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+#final-board {
+  padding-left: 22px;
+  font-size: 14px;
+}
+
+#final-board li {
+  padding: 4px 0;
+}
+
+#final-board li.self {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+#final-mistakes .item {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+
+#final-mistakes .q {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+#final-mistakes .a {
+  font-size: 13.5px;
+  color: var(--good);
+  margin-top: 5px;
+}
+
+#final-mistakes .e {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.6;
+  margin-top: 5px;
+}
+
+#again {
+  pointer-events: auto;
+  margin-top: 18px;
+  background: var(--accent);
+  color: #241a0c;
+  border: 0;
+  border-radius: 8px;
+  padding: 11px 22px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ══════════════════════════════════════════════
+   觸控操作
+   ══════════════════════════════════════════════ */
+
+#touch-ui.hidden {
+  display: none;
+}
+
+/* 浮動搖桿：手指按在左半邊哪裡就出現在哪裡 */
+#stick {
+  position: fixed;
+  display: none;
+  width: 124px;
+  height: 124px;
+  margin: -62px 0 0 -62px;
+  border: 2px solid rgba(242, 233, 223, 0.22);
+  border-radius: 50%;
+  background: rgba(242, 233, 223, 0.07);
+  pointer-events: none;
+  z-index: 5;
+}
+
+#knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 54px;
+  height: 54px;
+  margin: -27px 0 0 -27px;
+  border-radius: 50%;
+  background: rgba(232, 184, 75, 0.55);
+  border: 2px solid rgba(242, 233, 223, 0.5);
+}
+
+#btn-attack,
+#btn-interact {
+  position: fixed;
+  pointer-events: auto;
+  border-radius: 50%;
+  border: 2px solid rgba(242, 233, 223, 0.28);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  z-index: 5;
+}
+
+#btn-attack {
+  right: calc(22px + env(safe-area-inset-right));
+  bottom: calc(26px + env(safe-area-inset-bottom));
+  width: 96px;
+  height: 96px;
+  font-size: 17px;
+  background: rgba(209, 67, 74, 0.55);
+}
+
+#btn-attack.pressed {
+  background: rgba(209, 67, 74, 0.85);
+  transform: scale(0.94);
+}
+
+#btn-interact {
+  right: calc(130px + env(safe-area-inset-right));
+  bottom: calc(58px + env(safe-area-inset-bottom));
+  width: 74px;
+  height: 74px;
+  font-size: 15px;
+  background: rgba(111, 168, 196, 0.5);
+}
+
+/*
+ * 技能晶片在觸控裝置上移到右側，疊在攻擊鍵上方。
+ *
+ * 不能放左下：左半邊是搖桿區，移動時拇指會壓到晶片而誤放技能。
+ * 右側是動作鍵區，技能鍵放在主攻擊鍵上方是手機遊戲的慣例。
+ */
+body.touch #cards {
+  left: auto;
+  right: calc(22px + env(safe-area-inset-right));
+  bottom: calc(142px + env(safe-area-inset-bottom));
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+/* 直式時提示轉橫；只是建議，不擋住遊戲 */
+#rotate-hint {
+  position: fixed;
+  left: 50%;
+  bottom: calc(150px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 7px 16px;
+  font-size: 13px;
+  color: var(--muted);
+  pointer-events: none;
+  z-index: 6;
+}
+
+#rotate-hint.hidden {
+  display: none;
+}
+
+/* ══════════════════════════════════════════════
+   小螢幕：手機與橫放的手機
+   ══════════════════════════════════════════════ */
+
+@media (max-width: 900px), (pointer: coarse) {
+  #hud {
+    padding: 10px calc(10px + env(safe-area-inset-right)) 10px
+      calc(10px + env(safe-area-inset-left));
+    padding-top: calc(10px + env(safe-area-inset-top));
+  }
+
+  #timer {
+    font-size: 21px;
+  }
+
+  #selfstat {
+    font-size: 13px;
+  }
+
+  #selfstat span {
+    font-size: 18px;
+  }
+
+  #status {
+    font-size: 12px;
+  }
+
+  /* 排行榜縮小，而且只列前幾名加上自己（由 hud.js 決定列幾筆） */
+  #leaderboard {
+    top: calc(10px + env(safe-area-inset-top));
+    right: calc(10px + env(safe-area-inset-right));
+    padding: 7px 10px;
+    min-width: 0;
+    font-size: 11px;
+    border-radius: 8px;
+  }
+
+  #leaderboard li {
+    gap: 8px;
+    padding: 2px 0;
+  }
+
+  #leaderboard .bot::after {
+    content: "";
+  }
+
+  .cardchip {
+    pointer-events: auto;
+    padding: 9px 12px;
+    font-size: 12px;
+    min-width: 92px;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* 桌機的按鍵提示在手機上沒有意義 */
+  #hint {
+    display: none;
+  }
+
+  /* 答題視窗：吃滿寬度，點擊區域加大 */
+  .panel {
+    padding: 18px 16px;
+    width: calc(100% - 20px);
+    max-height: 88vh;
+    overflow-y: auto;
+    border-radius: 12px;
+  }
+
+  #quiz h2 {
+    font-size: 16px;
+    margin-bottom: 12px;
+  }
+
+  .opt {
+    padding: 14px 14px;
+    font-size: 14.5px;
+    min-height: 48px;
+  }
+
+  .cardopt {
+    padding: 12px 14px;
+    min-height: 48px;
+  }
+
+  .cardopt .name {
+    font-size: 15px;
+  }
+
+  .cardopt .know {
+    font-size: 12px;
+  }
+
+  #explain p {
+    font-size: 13.5px;
+  }
+
+  #again {
+    width: 100%;
+    padding: 14px;
+    min-height: 48px;
+  }
+}
+
+/* 橫放的手機很矮，答題視窗要再壓縮，否則選項會被切掉 */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 460px) {
+  .panel {
+    padding: 12px 14px;
+    max-height: 94vh;
+  }
+
+  #quiz h2 {
+    font-size: 15px;
+    margin-bottom: 8px;
+  }
+
+  #quiz-options,
+  #pick-options {
+    gap: 6px;
+  }
+
+  .opt {
+    padding: 10px 12px;
+    font-size: 13.5px;
+    min-height: 42px;
+  }
+
+  .cardopt {
+    padding: 9px 12px;
+    min-height: 42px;
+  }
+
+  .cardopt .know {
+    font-size: 11.5px;
+    line-height: 1.45;
+  }
+
+  body.touch #cards {
+    bottom: calc(128px + env(safe-area-inset-bottom));
+  }
+
+  .cardchip {
+    padding: 6px 10px;
+    font-size: 11px;
+    min-width: 80px;
+  }
+}
