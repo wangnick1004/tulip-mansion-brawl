@@ -21,6 +21,7 @@ import { ARENA, ROOMS, WALLS, QUIZ_STATIONS } from '../sim/arena.js';
 import { BULB, INFECTION } from '../sim/constants.js';
 import { currentRadius, showsSymptoms } from '../sim/simulation.js';
 import { loadModels, splitByMaterial, cloneWithMaterials } from './assets.js';
+import { Effects } from './effects.js';
 
 const COLOR_HEX = {
   red: 0xd1434a,
@@ -101,10 +102,17 @@ export class Scene {
     this.buildFloor();
     this.buildWalls();
 
+    /** 攻擊範圍指示與各種特效 */
+    this.effects = new Effects(this.scene);
+    /** 這一幀的鏡頭震動位移 */
+    this.shakeOffset = { x: 0, z: 0 };
+
     this.resize();
     addEventListener('resize', () => this.resize());
     // 手機轉向時 resize 不一定會即時帶到新的尺寸，補一次
     addEventListener('orientationchange', () => setTimeout(() => this.resize(), 200));
+    // Safari 的工具列收合時只會動 visualViewport，不一定觸發 window 的 resize
+    visualViewport?.addEventListener('resize', () => this.resize());
   }
 
   /** 載入 Blender 資產，然後建出需要它們的物件。遊戲開始前呼叫一次。 */
@@ -315,8 +323,15 @@ export class Scene {
     return { root, petal: petalMat, streak: null, baseColor: hex };
   }
 
-  /** 每幀同步一次狀態到畫面 */
-  sync(state, selfId) {
+  /**
+   * 每幀同步一次狀態到畫面。
+   * @param {number} dt 這一幀經過的秒數，特效推進用
+   */
+  sync(state, selfId, dt = 0) {
+    const self = state.players.find((p) => p.id === selfId);
+    this.effects.updateAim(state, self);
+    this.shakeOffset = this.effects.update(dt);
+
     this.syncPlayers(state);
     this.syncInstances(this.bulbInstances, state.bulbs, (b) => {
       this._dummy.position.set(b.x, 0, b.z);
@@ -415,8 +430,12 @@ export class Scene {
     const tx = clampToArena(self.x, ARENA.halfWidth, this.viewHalfW);
     const tz = clampToArena(self.z, ARENA.halfDepth, this.viewHalfD);
 
-    this.camera.position.set(tx, this.camHeight, tz + this.camBack);
-    this.camera.lookAt(tx, 1.2, tz);
+    // 命中與被打時鏡頭會小幅晃動，讓打擊有重量
+    const sx = tx + this.shakeOffset.x;
+    const sz = tz + this.shakeOffset.z;
+
+    this.camera.position.set(sx, this.camHeight, sz + this.camBack);
+    this.camera.lookAt(sx, 1.2, sz);
   }
 
   /**
@@ -463,9 +482,16 @@ export class Scene {
     return ok ? { x: hit.x, z: hit.z } : null;
   }
 
+  /**
+   * 依 canvas 實際的盒子大小設定渲染尺寸。
+   *
+   * 不能用 innerWidth/innerHeight：手機 Safari 的工具列會收合，兩者和
+   * 真正看得到的區域對不上，畫面上下就會被切掉。canvas 的尺寸由 CSS 的
+   * 100dvh 決定，讀它的 clientWidth/clientHeight 才是正確的。
+   */
   resize() {
-    const w = innerWidth;
-    const h = innerHeight;
+    const w = this.canvas.clientWidth || 1;
+    const h = this.canvas.clientHeight || 1;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();

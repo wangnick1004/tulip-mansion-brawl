@@ -55,6 +55,18 @@ if (touchMode) {
   addEventListener('orientationchange', updateRotateHint);
 }
 
+/** 開場的操作提示，6 秒後淡出 */
+let hintTimers = [];
+function showTouchHint() {
+  const el = document.getElementById('touch-hint');
+  for (const t of hintTimers) clearTimeout(t);
+  hintTimers = [];
+
+  el.classList.remove('hidden', 'fading');
+  hintTimers.push(setTimeout(() => el.classList.add('fading'), 6000));
+  hintTimers.push(setTimeout(() => el.classList.add('hidden'), 6700));
+}
+
 /** 直式時提示轉橫。只是建議，不擋住遊戲。 */
 function updateRotateHint() {
   const el = document.getElementById('rotate-hint');
@@ -79,7 +91,9 @@ function startMatch(seed = Math.floor(Math.random() * 1e9)) {
       : new InputController(canvas, scene);
   }
   override = { answer: null, pick: null, use: null };
+  scene.effects.reset();
   hud.reset();
+  if (touchMode) showTouchHint();
   console.info(`[對局] 種子 ${seed}（同一個種子加上相同操作會得到完全相同的結果）`);
 }
 
@@ -122,19 +136,37 @@ function frame(now) {
     }
   }
 
-  scene.sync(match.state, SELF_ID);
+  scene.sync(match.state, SELF_ID, dt);
   hud.update(match.state, SELF_ID);
   scene.render();
 }
 
 /** 把模擬產生的事件轉成畫面回饋 */
 function handleEvents(state) {
+  // 揮擊、命中、擊倒的特效
+  scene.effects.handleEvents(state, SELF_ID);
+
   for (const e of state.events) {
     if (e.type === 'quiz_wrong' && e.playerId === SELF_ID) {
       // 答錯一定要看到解說與出處，這是學習的核心
       hud.showExplain(state, e.questionId, e.chosen, e.timedOut);
     }
+    // 自己打中人或被打時，手機震一下
+    if (e.type === 'hit' && (e.attackerId === SELF_ID || e.targetId === SELF_ID)) {
+      buzz(e.attackerId === SELF_ID ? 12 : 22);
+    }
   }
+}
+
+/**
+ * 觸覺回饋。
+ *
+ * 注意：iOS 的 Safari 不支援 navigator.vibrate，所以 iPhone 上不會震。
+ * 按鈕的視覺回饋（縮放、變色、漣漪）才是跨平台都有效的那一層。
+ */
+function buzz(ms) {
+  if (!touchMode) return;
+  navigator.vibrate?.(ms);
 }
 
 requestAnimationFrame(frame);

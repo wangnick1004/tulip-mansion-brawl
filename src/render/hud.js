@@ -5,9 +5,16 @@
  * 再轉成指令送進模擬核心。
  */
 
-import { leaderboard, mistakesFor, secondsLeft, isInfected } from '../sim/simulation.js';
+import {
+  leaderboard,
+  mistakesFor,
+  secondsLeft,
+  isInfected,
+  currentRadius,
+} from '../sim/simulation.js';
 import { CARDS_BY_ID } from '../sim/cards.js';
-import { TICK_RATE, QUIZ } from '../sim/constants.js';
+import { TICK_RATE, QUIZ, PLAYER } from '../sim/constants.js';
+import { hasTargetInArc } from './effects.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -61,6 +68,7 @@ export class Hud {
     this.updateLeaderboard(state, selfId);
     this.updateCards(state, self);
     this.updateQuiz(state, self);
+    this.updateTouchButtons(state, self);
 
     if (state.status === 'ended') this.showResult(state, selfId);
   }
@@ -122,8 +130,14 @@ export class Hud {
       // 手機沒有數字鍵，所以晶片本身就是技能鍵
       div.addEventListener('pointerdown', (ev) => {
         ev.preventDefault();
+        div.classList.add('pressed');
+        navigator.vibrate?.(10);
         this.h.onUseCard?.(a.id);
       });
+      const release = () => div.classList.remove('pressed');
+      div.addEventListener('pointerup', release);
+      div.addEventListener('pointercancel', release);
+      div.addEventListener('pointerleave', release);
 
       el.appendChild(div);
     });
@@ -137,6 +151,38 @@ export class Hud {
       div.innerHTML = `${card.name}${n > 1 ? ` ×${n}` : ''}`;
       el.appendChild(div);
     }
+  }
+
+  /**
+   * 讓動作鍵在真的可用時亮起來。
+   *
+   * 試玩回饋是「不知道怎麼攻擊，也不知道往哪裡攻擊」。腳下的扇形解決了方向，
+   * 這裡解決時機：打得到人時攻擊鍵會亮，站得到問答台時答題鍵會亮。
+   */
+  updateTouchButtons(state, self) {
+    const attack = $('btn-attack');
+    const interact = $('btn-interact');
+    if (!attack || !interact) return;
+
+    const playable = self.alive && !self.quiz && state.status === 'running';
+
+    const range = PLAYER.attackRange + self.loadout.rangeBonus;
+    const canHit = playable && hasTargetInArc(state, self, range);
+    attack.classList.toggle('ready', canHit);
+
+    let canQuiz = false;
+    if (playable) {
+      const reach = QUIZ.interactRadius + currentRadius(self);
+      for (const s of state.stations) {
+        if (s.occupiedBy) continue;
+        if (state.tick < (s.cooldown.get(self.id) ?? 0)) continue;
+        if (Math.hypot(s.x - self.x, s.z - self.z) <= reach) {
+          canQuiz = true;
+          break;
+        }
+      }
+    }
+    interact.classList.toggle('ready', canQuiz);
   }
 
   updateQuiz(state, self) {

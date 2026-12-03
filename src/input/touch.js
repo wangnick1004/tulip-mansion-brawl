@@ -118,6 +118,7 @@ export class TouchController {
         e.preventDefault();
         this.attackHeld = true;
         attack.classList.add('pressed');
+        buzz(10);
       };
       const up = () => {
         this.attackHeld = false;
@@ -129,10 +130,16 @@ export class TouchController {
     }
 
     if (interact) {
-      interact.addEventListener('touchstart', (e) => {
+      const down = (e) => {
         e.preventDefault();
         this.pending.interact = true;
-      }, { passive: false });
+        interact.classList.add('pressed');
+        buzz(10);
+      };
+      const up = () => interact.classList.remove('pressed');
+      interact.addEventListener('touchstart', down, { passive: false });
+      interact.addEventListener('touchend', up);
+      interact.addEventListener('touchcancel', up);
     }
   }
 
@@ -173,6 +180,15 @@ export class TouchController {
 
     return cmd;
   }
+}
+
+/**
+ * 觸覺回饋。
+ * iOS 的 Safari 不支援 navigator.vibrate，所以 iPhone 上不會震；
+ * 按鈕的視覺回饋才是跨平台都有效的那一層。
+ */
+function buzz(ms) {
+  navigator.vibrate?.(ms);
 }
 
 /** 這台裝置是不是以觸控為主 */
