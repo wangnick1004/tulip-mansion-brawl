@@ -7,7 +7,7 @@
 
 import { Match } from './sim/match.js';
 import { Scene } from './render/scene.js';
-import { Hud, interactBlockReason } from './render/hud.js';
+import { Hud, interactBlockReason, renderIntro } from './render/hud.js';
 import { InputController } from './input/keyboard.js';
 import { TouchController, isTouchDevice } from './input/touch.js';
 import { DT } from './sim/constants.js';
@@ -134,8 +134,6 @@ function startMatch(seed = Math.floor(Math.random() * 1e9)) {
     questions,
     humans: [{ id: SELF_ID, name: '你' }],
   });
-  // 只在開發模式掛出來，方便在瀏覽器裡直接測試選卡等畫面；正式版不會有
-  if (import.meta.env.DEV) window.__match = match;
   if (!input) {
     input = touchMode
       ? new TouchController(canvas, {
@@ -143,15 +141,38 @@ function startMatch(seed = Math.floor(Math.random() * 1e9)) {
           knob: document.getElementById('knob'),
           attack: document.getElementById('btn-attack'),
           interact: document.getElementById('btn-interact'),
+          spin: document.getElementById('btn-spin'),
+          shoot: document.getElementById('btn-shoot'),
         })
       : new InputController(canvas, scene);
   }
   override = { answer: null, pick: null, use: null };
   scene.effects.reset();
   hud.reset();
-  if (touchMode) showTouchHint();
+  if (touchMode && !paused) showTouchHint();
   console.info(`[對局] 種子 ${seed}（同一個種子加上相同操作會得到完全相同的結果）`);
 }
+
+/*
+ * 進入遊戲前先看說明。說明開著的時候遊戲暫停（單機版，暫停不影響別人）；
+ * 遊戲中按右上角的 ? 可以再打開。
+ */
+let paused = true;
+renderIntro();
+const intro = document.getElementById('intro');
+function openIntro() {
+  paused = true;
+  intro.classList.remove('hidden');
+}
+function closeIntro() {
+  intro.classList.add('hidden');
+  paused = false;
+  if (touchMode && !introSeen) showTouchHint();
+  introSeen = true;
+}
+let introSeen = false;
+document.getElementById('intro-go').addEventListener('click', closeIntro);
+document.getElementById('help').addEventListener('click', openIntro);
 
 startMatch();
 
@@ -167,7 +188,7 @@ function frame(now) {
   const state = match.state;
   const self = state.players.find((p) => p.id === SELF_ID);
 
-  if (state.status === 'running') {
+  if (state.status === 'running' && !paused) {
     accumulator += dt;
     while (accumulator >= DT) {
       accumulator -= DT;

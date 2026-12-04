@@ -34,6 +34,25 @@ const COLOR_HEX = {
   magenta: 0xc4559e,
 };
 
+/**
+ * 場景配色：明亮的春日花園。
+ * 實機回饋希望「配色調亮，有花朵繁榮的樣子」，原本是深咖啡色的豪宅。
+ */
+const PALETTE = {
+  sky: 0xfbefe4,
+  lawn: 0x9fcf78,
+  floor: 0xf2e4cf,
+  rooms: {
+    greenhouse: 0xc6e6a4, // 溫室：嫩綠
+    hall: 0xf8e6cc, // 大廳：淺木地板
+    cellar: 0xead6b8, // 地窖：沙色
+    exchange: 0xf9dde4, // 交易廳：淡粉
+  },
+  wall: 0xfff6ec,
+  prop: 0xd8a878,
+  blooms: [0xf05a7e, 0xffd23f, 0xff8fb1, 0xb07ce8, 0xff9a52, 0xffffff, 0xe8344e],
+};
+
 /** 感染時斑駁條紋的顏色——花青素被抑制後露出的底色 */
 const STREAK_COLOR = 0xf4efe6;
 
@@ -73,8 +92,15 @@ const HP_BAR = {
  */
 const CAMERA = {
   fov: 48,
-  /** 俯角，從水平算起 */
-  tiltDeg: 56,
+  /**
+   * 俯角，從水平算起。56 度時角色幾乎只看得到頭頂；52 度看得到花的側面，
+   * 角色比較有立體感，也還不會被牆擋住。
+   */
+  tiltDeg: 52,
+  /** 鏡頭往面向的方向偏多少（世界單位） */
+  lookAhead: 1.6,
+  /** 平滑跟隨的速度，越大越緊 */
+  followRate: 7,
   /**
    * 畫面「短邊」要涵蓋的半徑（世界單位）。
    *
@@ -109,8 +135,9 @@ export class Scene {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.5 : 2));
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x1a1410);
-    this.scene.fog = new THREE.Fog(0x1a1410, 40, 90);
+    // 明亮的花園：淡奶油色的天空，遠處融進霧裡
+    this.scene.background = new THREE.Color(PALETTE.sky);
+    this.scene.fog = new THREE.Fog(PALETTE.sky, 45, 95);
 
     this.camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, 0.1, 300);
     /** 由畫面比例算出的相機高度與後退量，resize 時重算 */
@@ -133,6 +160,8 @@ export class Scene {
     this.buildLights();
     this.buildFloor();
     this.buildWalls();
+    this.buildGarden();
+    this.buildPetals();
 
     /** 攻擊範圍指示與各種特效 */
     this.effects = new Effects(this.scene);
@@ -156,43 +185,148 @@ export class Scene {
   }
 
   buildLights() {
-    this.scene.add(new THREE.AmbientLight(0xffe9d0, 0.55));
+    // 天空與草地的半球光讓陰影面也帶一點綠與暖色，整體比較明亮
+    this.scene.add(new THREE.HemisphereLight(0xfff6e8, 0xb8d99a, 0.75));
+    this.scene.add(new THREE.AmbientLight(0xfff1e0, 0.45));
 
-    const key = new THREE.DirectionalLight(0xfff0d8, 1.1);
+    const key = new THREE.DirectionalLight(0xfff4e0, 1.35);
     key.position.set(18, 34, 12);
     this.scene.add(key);
 
-    const fill = new THREE.DirectionalLight(0x9fb4d8, 0.35);
+    const fill = new THREE.DirectionalLight(0xffd6e4, 0.4);
     fill.position.set(-20, 18, -14);
     this.scene.add(fill);
   }
 
   buildFloor() {
+    // 豪宅外面是一大片草地，鏡頭靠邊時看到的是花園，不是虛空
+    const lawn = new THREE.Mesh(
+      new THREE.PlaneGeometry(ARENA.width + 80, ARENA.depth + 80),
+      new THREE.MeshLambertMaterial({ color: PALETTE.lawn }),
+    );
+    lawn.rotation.x = -Math.PI / 2;
+    lawn.position.y = -0.02;
+    this.scene.add(lawn);
+
     const base = new THREE.Mesh(
       new THREE.PlaneGeometry(ARENA.width, ARENA.depth),
-      new THREE.MeshStandardMaterial({ color: 0x3d3023, roughness: 0.95 }),
+      new THREE.MeshStandardMaterial({ color: PALETTE.floor, roughness: 0.95 }),
     );
     base.rotation.x = -Math.PI / 2;
     this.scene.add(base);
 
     // 四個區域各自的地板色，讓玩家一眼看出自己在哪個房間
-    const tint = {
-      greenhouse: 0x3f4a30,
-      hall: 0x55412f,
-      cellar: 0x33291f,
-      exchange: 0x5a4733,
-    };
     for (const r of ROOMS) {
       const w = r.max[0] - r.min[0];
       const d = r.max[1] - r.min[1];
       const mesh = new THREE.Mesh(
         new THREE.PlaneGeometry(w, d),
-        new THREE.MeshStandardMaterial({ color: tint[r.id], roughness: 0.95 }),
+        new THREE.MeshStandardMaterial({ color: PALETTE.rooms[r.id], roughness: 0.95 }),
       );
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.set((r.min[0] + r.max[0]) / 2, 0.02, (r.min[1] + r.max[1]) / 2);
       this.scene.add(mesh);
     }
+  }
+
+  /**
+   * 花園裝飾：牆頂的花箱、擺設上的盆花、豪宅外的花圃。
+   *
+   * 全部放在**走不到的地方**（牆上、擺設上、場地外），不會和球根、蚜蟲混淆，
+   * 也不會讓玩家以為那裡有東西可以撿。花莖與花朵各一個 InstancedMesh，
+   * 七百多朵花只多兩次 draw call。
+   */
+  buildGarden() {
+    const spots = [];
+    const rand = mulberry(7);
+
+    // 牆頂：沿著牆的長邊每 0.9 單位一朵
+    for (const w of WALLS) {
+      const sx = w.max[0] - w.min[0];
+      const sz = w.max[1] - w.min[1];
+      const y = w.prop ? 0.9 : 2.6;
+      const along = sx >= sz ? 'x' : 'z';
+      const len = Math.max(sx, sz);
+      const rows = w.prop ? Math.max(1, Math.floor(Math.min(sx, sz) / 0.5)) : 1;
+      for (let i = 0.3; i < len; i += 0.6) {
+        for (let r = 0; r < rows; r++) {
+          const across = rows === 1 ? 0.5 : (r + 0.5) / rows;
+          const x = along === 'x' ? w.min[0] + i : w.min[0] + sx * across;
+          const z = along === 'x' ? w.min[1] + sz * across : w.min[1] + i;
+          spots.push([x + (rand() - 0.5) * 0.2, y, z + (rand() - 0.5) * 0.2]);
+        }
+      }
+    }
+
+    // 場地外的花圃：一圈一圈往外撒
+    for (let i = 0; i < 520; i++) {
+      const x = (rand() - 0.5) * (ARENA.width + 50);
+      const z = (rand() - 0.5) * (ARENA.depth + 50);
+      if (Math.abs(x) < ARENA.halfWidth + 1.2 && Math.abs(z) < ARENA.halfDepth + 1.2) continue;
+      spots.push([x, 0, z]);
+    }
+
+    const n = spots.length;
+    // 刻意做得又小又圓（像雛菊），和玩家的鬱金香造型明顯不同，不會被當成角色
+    const stemGeo = new THREE.CylinderGeometry(0.025, 0.03, 0.26, 5);
+    stemGeo.translate(0, 0.13, 0);
+    const bloomGeo = new THREE.SphereGeometry(0.13, 7, 5);
+    bloomGeo.scale(1, 0.55, 1);
+    bloomGeo.translate(0, 0.3, 0);
+
+    const stems = new THREE.InstancedMesh(stemGeo, new THREE.MeshLambertMaterial({ color: 0x5f9a44 }), n);
+    const blooms = new THREE.InstancedMesh(bloomGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), n);
+    const colors = PALETTE.blooms.map((h) => new THREE.Color(h));
+
+    spots.forEach(([x, y, z], i) => {
+      this._dummy.position.set(x, y, z);
+      this._dummy.rotation.set((rand() - 0.5) * 0.25, rand() * Math.PI, (rand() - 0.5) * 0.25);
+      this._dummy.scale.setScalar(y === 0 ? 1.3 + rand() * 0.6 : 0.8 + rand() * 0.4);
+      this._dummy.updateMatrix();
+      stems.setMatrixAt(i, this._dummy.matrix);
+      blooms.setMatrixAt(i, this._dummy.matrix);
+      blooms.setColorAt(i, colors[Math.floor(rand() * colors.length)]);
+    });
+    this.scene.add(stems, blooms);
+  }
+
+  /** 飄落的花瓣：一組點雲，每幀往下飄、左右擺動，落地後回到上方 */
+  buildPetals() {
+    const N = 90;
+    const pos = new Float32Array(N * 3);
+    const rand = mulberry(11);
+    for (let i = 0; i < N; i++) {
+      pos[i * 3] = (rand() - 0.5) * ARENA.width;
+      pos[i * 3 + 1] = rand() * 9;
+      pos[i * 3 + 2] = (rand() - 0.5) * ARENA.depth;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({
+      color: 0xf7a6c4,
+      size: 0.22,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    });
+    this.petals = new THREE.Points(geo, mat);
+    this.petalPhase = Array.from({ length: N }, () => rand() * Math.PI * 2);
+    this.scene.add(this.petals);
+  }
+
+  updatePetals(dt) {
+    if (!this.petals || dt <= 0) return;
+    const a = this.petals.geometry.attributes.position;
+    const t = performance.now() / 1000;
+    for (let i = 0; i < a.count; i++) {
+      let y = a.getY(i) - dt * 0.9;
+      const ph = this.petalPhase[i];
+      if (y < 0) y += 9;
+      a.setY(i, y);
+      a.setX(i, a.getX(i) + Math.sin(t * 0.8 + ph) * dt * 0.6);
+      a.setZ(i, a.getZ(i) + Math.cos(t * 0.6 + ph) * dt * 0.3);
+    }
+    a.needsUpdate = true;
   }
 
   /**
@@ -204,8 +338,8 @@ export class Scene {
    * draw call，合併後只剩 2 次。教室的舊電腦很吃這個。
    */
   buildWalls() {
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x6d5742, roughness: 0.85 });
-    const propMat = new THREE.MeshStandardMaterial({ color: 0x7d6349, roughness: 0.8 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: PALETTE.wall, roughness: 0.85 });
+    const propMat = new THREE.MeshStandardMaterial({ color: PALETTE.prop, roughness: 0.8 });
 
     const wallGeos = [];
     const propGeos = [];
@@ -412,6 +546,7 @@ export class Scene {
   sync(state, selfId, dt = 0) {
     const self = state.players.find((p) => p.id === selfId);
     this.effects.updateAim(state, self);
+    this.effects.syncProjectiles(state);
     this.shakeOffset = this.effects.update(dt);
 
     this.syncPlayers(state, selfId);
@@ -428,7 +563,8 @@ export class Scene {
       this._dummy.scale.setScalar(carrying ? 1.35 : 1);
     });
     this.syncStations(state, selfId);
-    this.syncCamera(state, selfId);
+    this.updatePetals(dt);
+    this.syncCamera(state, selfId, dt);
   }
 
   syncPlayers(state, selfId) {
@@ -507,7 +643,7 @@ export class Scene {
    * 因為相機被拉得比較遠。夾制之後，靠邊時相機會停住，角色往畫面邊緣移動，
    * 這是俯視角遊戲的標準做法。
    */
-  syncCamera(state, selfId) {
+  syncCamera(state, selfId, dt = 0) {
     const self = state.players.find((p) => p.id === selfId);
     if (!self) return;
 
@@ -515,15 +651,26 @@ export class Scene {
     const r = currentRadius(self);
     if (Math.abs(r - (this.framedRadius ?? 0)) > 0.02) this.updateCameraFraming(r);
 
-    const tx = clampToArena(self.x, ARENA.halfWidth, this.viewHalfW);
-    const tz = clampToArena(self.z, ARENA.halfDepth, this.viewHalfD);
+    // 往面向的方向多看一點：前方的對手比背後的重要
+    const ahead = self.alive ? CAMERA.lookAhead : 0;
+    const wantX = clampToArena(self.x + self.ax * ahead, ARENA.halfWidth, this.viewHalfW);
+    const wantZ = clampToArena(self.z + self.az * ahead, ARENA.halfDepth, this.viewHalfD);
+
+    // 平滑跟隨：轉身時畫面不會猛跳；重生等大幅移動直接跳過去
+    if (!this.camTarget || Math.hypot(wantX - this.camTarget.x, wantZ - this.camTarget.z) > 8) {
+      this.camTarget = { x: wantX, z: wantZ };
+    } else {
+      const k = 1 - Math.exp(-dt * CAMERA.followRate);
+      this.camTarget.x += (wantX - this.camTarget.x) * k;
+      this.camTarget.z += (wantZ - this.camTarget.z) * k;
+    }
 
     // 命中與被打時鏡頭會小幅晃動，讓打擊有重量
-    const sx = tx + this.shakeOffset.x;
-    const sz = tz + this.shakeOffset.z;
+    const sx = this.camTarget.x + this.shakeOffset.x;
+    const sz = this.camTarget.z + this.shakeOffset.z;
 
     this.camera.position.set(sx, this.camHeight, sz + this.camBack);
-    this.camera.lookAt(sx, 1.2, sz);
+    this.camera.lookAt(sx, 1.0, sz);
   }
 
   /**
@@ -603,4 +750,16 @@ function clampToArena(value, arenaHalf, viewHalf) {
   const limit = arenaHalf - viewHalf;
   if (limit <= 0) return 0;
   return THREE.MathUtils.clamp(value, -limit, limit);
+}
+
+/** 裝飾用的小亂數，固定種子，讓每次花朵的位置都一樣 */
+function mulberry(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }

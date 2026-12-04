@@ -18,8 +18,9 @@ import {
   currentRadius,
   attackReach,
   canHit,
+  spinReach,
 } from '../src/sim/simulation.js';
-import { PLAYER, QUIZ, TICK_RATE } from '../src/sim/constants.js';
+import { PLAYER, QUIZ, TICK_RATE, POLLEN } from '../src/sim/constants.js';
 import { hasTargetInArc } from '../src/render/effects.js';
 import { interactBlockReason } from '../src/render/hud.js';
 import { loadQuestions } from './helpers.js';
@@ -91,11 +92,74 @@ test('長大的角色在舊公式說「打不到」的距離其實打得到', ()
   assert.ok(hasTargetInArc(state, a));
 });
 
-test('扇形外的目標不算在範圍內', () => {
+test('輔助瞄準：背後射程內的對手，揮擊會自動轉身打到', () => {
   const { state, a, b } = duel();
   b.x = X0 - 1.5; // 在背後
+  assert.equal(canHit(state, a, b), false, '照原本的面向打不到');
+  assert.equal(hasTargetInArc(state, a), true, '攻擊鍵應該發亮');
+  assert.equal(swingLands(state, a, b), true);
+  assert.ok(a.ax < 0, '打完應該面向對手');
+});
+
+test('輔助瞄準不會打到射程外的人', () => {
+  const { state, a, b } = duel();
+  b.x = X0 - (attackReach(a) + currentRadius(b) + 0.3);
   assert.equal(hasTargetInArc(state, a), false);
   assert.equal(swingLands(state, a, b), false);
+});
+
+test('扇形裡已經有人時，尊重玩家的瞄準，不會被拉去打別人', () => {
+  const { state, a, b } = duel();
+  b.x = X0 + 1.6; // 正前方
+  const c = { ...b, id: 'c', x: X0 - 1.2, hp: 100, quiz: null }; // 背後、比較近
+  state.players.push(c);
+  const before = c.hp;
+  assert.equal(swingLands(state, a, b), true);
+  assert.equal(c.hp, before, '背後的人不該被打到');
+  assert.equal(a.ax, 1);
+});
+
+function act(state, a, patch) {
+  const cmds = new Map(state.players.map((p) => [p.id, emptyCommand()]));
+  Object.assign(cmds.get(a.id), { ax: a.ax, az: a.az }, patch);
+  step(state, cmds);
+}
+
+test('花瓣旋風：打到身邊一整圈，冷卻中不能再放', () => {
+  const { state, a, b } = duel();
+  b.x = X0 - (spinReach(a) + currentRadius(b) - 0.1); // 背後、揮擊打不到的距離
+  const before = b.hp;
+  act(state, a, { spin: true });
+  assert.ok(b.hp < before, '旋風應該打到背後的人');
+  const after = b.hp;
+  state.tick = b.invulnUntil; // 排除其他保護
+  act(state, a, { spin: true });
+  assert.equal(b.hp, after, '冷卻中不該再打一次');
+});
+
+test('花粉彈：自動瞄準遠處的對手並命中', () => {
+  const { state, a, b } = duel();
+  a.ax = 0;
+  a.az = 1; // 面向別處
+  b.x = X0 + 8;
+  const before = b.hp;
+  act(state, a, { shoot: true });
+  assert.equal(state.projectiles.length, 1);
+  for (let i = 0; i < 20 && state.projectiles.length; i++) act(state, a, {});
+  assert.ok(b.hp < before, '花粉彈應該飛過去打中');
+  assert.equal(state.projectiles.length, 0);
+});
+
+test('花粉彈會被牆擋住，飛到射程就消失', () => {
+  const { state, a } = duel();
+  state.players[1].x = 100; // 移開對手
+  state.players[1].alive = false;
+  a.ax = 0;
+  a.az = -1; // 朝北，走廊外是牆
+  act(state, a, { shoot: true });
+  const maxTicks = Math.ceil((POLLEN.range / POLLEN.speed) * TICK_RATE) + 2;
+  for (let i = 0; i < maxTicks; i++) act(state, a, {});
+  assert.equal(state.projectiles.length, 0);
 });
 
 test('答題提示：沒有問答台、被佔用、冷卻中都會說明原因', () => {

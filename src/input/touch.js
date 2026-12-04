@@ -8,7 +8,8 @@
  * --------
  * 桌機是「WASD 移動 + 滑鼠瞄準」的雙軸操作。手機上做雙搖桿對一般玩家太難，
  * 所以改成**瞄準跟著移動方向**：你往哪走就面向哪。
- * 攻擊本來就是 ±66 度的扇形判定，夠寬容，不會因此變得難打。
+ * 揮擊有輔助瞄準（扇形裡沒人時自動轉向身邊最近的對手），花粉彈也會自動瞄準，
+ * 所以不必另外用一根手指瞄準。
  *
  * 搖桿是「浮動式」的：手指按在左半邊哪裡，搖桿就出現在哪裡。
  * 固定位置的搖桿在不同手掌大小的手機上很難用。
@@ -38,7 +39,9 @@ export class TouchController {
     /** 按住攻擊鍵就連續攻擊 */
     this.attackHeld = false;
     /** 單幀有效，送出後清掉 */
-    this.pending = { interact: false, use: null };
+    this.pending = { interact: false, use: null, spin: false };
+    /** 按住花粉鍵就連射 */
+    this.shootHeld = false;
 
     this.bindStick();
     this.bindButtons();
@@ -129,6 +132,34 @@ export class TouchController {
       attack.addEventListener('touchcancel', up);
     }
 
+    // 旋風：點一下放一次；花粉：按住連射
+    const { spin, shoot } = this.dom;
+    if (spin) {
+      spin.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        this.pending.spin = true;
+        spin.classList.add('pressed');
+        buzz(14);
+      }, { passive: false });
+      const up = () => spin.classList.remove('pressed');
+      spin.addEventListener('touchend', up);
+      spin.addEventListener('touchcancel', up);
+    }
+    if (shoot) {
+      shoot.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        this.shootHeld = true;
+        shoot.classList.add('pressed');
+        buzz(8);
+      }, { passive: false });
+      const up = () => {
+        this.shootHeld = false;
+        shoot.classList.remove('pressed');
+      };
+      shoot.addEventListener('touchend', up);
+      shoot.addEventListener('touchcancel', up);
+    }
+
     if (interact) {
       const down = (e) => {
         e.preventDefault();
@@ -172,11 +203,14 @@ export class TouchController {
     }
 
     cmd.attack = this.attackHeld;
+    cmd.spin = this.pending.spin;
+    cmd.shoot = this.shootHeld;
     cmd.interact = this.pending.interact;
     cmd.use = this.pending.use;
 
     this.pending.interact = false;
     this.pending.use = null;
+    this.pending.spin = false;
 
     return cmd;
   }
@@ -188,6 +222,7 @@ export class TouchController {
  * 按鈕的視覺回饋才是跨平台都有效的那一層。
  */
 function buzz(ms) {
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
   navigator.vibrate?.(ms);
 }
 

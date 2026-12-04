@@ -16,7 +16,7 @@
 
 import * as THREE from 'three';
 import { PLAYER, TICK_RATE } from '../sim/constants.js';
-import { attackReach, canHit } from '../sim/simulation.js';
+import { attackReach, assistedAim, attackWouldHit, currentRadius } from '../sim/simulation.js';
 
 /** 攻擊扇形的半角（弧度），由判定用的 cos 閾值反推 */
 const HALF_ARC = Math.acos(PLAYER.attackArcCos);
@@ -46,12 +46,14 @@ function ringGeometry() {
 }
 
 const COLOR = {
-  idle: 0x8fa9c4,     // 範圍內沒有敵人
-  ready: 0xe8b84b,    // 有敵人可以打
-  swing: 0xfff0d0,
+  idle: 0x6f93c0,     // 範圍內沒有敵人
+  ready: 0xe8457a,    // 有敵人可以打
+  swing: 0xffffff,
   hit: 0xff9a5c,
   kill: 0xe8b84b,
   pickup: 0xd8c48a,
+  spin: 0xf07ab4,     // 花瓣旋風
+  pollen: 0xffd23f,   // 花粉彈
 };
 
 export class Effects {
@@ -66,6 +68,33 @@ export class Effects {
     this.shake = 0;
 
     this.buildAimIndicator();
+    this.buildPollen();
+  }
+
+  /* ── 花粉彈 ── */
+
+  buildPollen() {
+    // 一顆發光的小球，用 InstancedMesh 一次畫完所有花粉彈
+    const geo = new THREE.SphereGeometry(0.28, 10, 8);
+    const mat = new THREE.MeshBasicMaterial({ color: COLOR.pollen });
+    this.pollen = new THREE.InstancedMesh(geo, mat, 64);
+    this.pollen.count = 0;
+    this.pollen.frustumCulled = false;
+    this.scene.add(this.pollen);
+    this._m = new THREE.Matrix4();
+  }
+
+  /** 每幀把飛行中的花粉彈畫出來 */
+  syncProjectiles(state) {
+    const list = state.projectiles ?? [];
+    const n = Math.min(list.length, 64);
+    for (let i = 0; i < n; i++) {
+      const b = list[i];
+      this._m.makeTranslation(b.x, 1.0, b.z);
+      this.pollen.setMatrixAt(i, this._m);
+    }
+    this.pollen.count = n;
+    this.pollen.instanceMatrix.needsUpdate = true;
   }
 
   /* ── 攻擊範圍指示 ── */
@@ -98,6 +127,17 @@ export class Effects {
       depthWrite: false,
       side: THREE.DoubleSide,
     });
+    // 自己腳下的白色圓圈：明亮的花園裡有八朵花，一眼找到自己
+    const selfRing = new THREE.RingGeometry(0.85, 1, 40);
+    selfRing.rotateX(-Math.PI / 2);
+    this.selfRing = new THREE.Mesh(
+      selfRing,
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false }),
+    );
+    this.selfRing.renderOrder = 2;
+    this.selfRing.visible = false;
+    this.scene.add(this.selfRing);
+
     this.aimEdge = new THREE.Mesh(edge, this.aimEdgeMat);
     this.aimEdge.renderOrder = 3;
     this.aimEdge.visible = false;
@@ -113,16 +153,24 @@ export class Effects {
     const show = !!self && self.alive && !self.quiz && state.status === 'running';
     this.aim.visible = show;
     this.aimEdge.visible = show;
+    this.selfRing.visible = !!self && self.alive;
+    if (this.selfRing.visible) {
+      const rr = currentRadius(self) + 0.25;
+      this.selfRing.position.set(self.x, 0.05, self.z);
+      this.selfRing.scale.set(rr, 1, rr);
+    }
     if (!show) return;
 
     // 扇形畫到「自己身體邊緣往外能打多遠」：對手的身體一碰到扇形就打得到。
     // 半徑與判定都來自 simulation.js，不在這裡另算。
     const range = attackReach(self);
 
+    // 輔助瞄準會轉向的話，扇形直接畫在「按下去會打的方向」
+    const aim = assistedAim(state, self) ?? { ax: self.ax, az: self.az };
     for (const mesh of [this.aim, this.aimEdge]) {
       mesh.position.set(self.x, 0.06, self.z);
       // 扇形的本地 +X 要轉到面向的方向 (ax, az)
-      mesh.rotation.y = Math.atan2(-self.az, self.ax);
+      mesh.rotation.y = Math.atan2(-aim.az, aim.ax);
       mesh.scale.set(range, 1, range);
     }
 
@@ -163,6 +211,15 @@ export class Effects {
           break;
         case 'active':
           this.pulse(e.x, e.z, 2.6, COLOR.ready);
+          break;
+        case 'spin':
+          // 旋風：兩圈粉紅色往外擴散，大小就是實際打得到的範圍
+          this.pulse(e.x, e.z, e.reach + 0.6, COLOR.spin, 0.38);
+          this.pulse(e.x, e.z, (e.reach + 0.6) * 0.7, COLOR.spin, 0.26);
+          if (e.playerId === selfId && e.hits > 0) this.shake = Math.max(this.shake, 0.25);
+          break;
+        case 'pollen_end':
+          this.pulse(e.x, e.z, e.hit ? 1.3 : 0.7, COLOR.pollen, 0.22);
           break;
       }
     }
@@ -269,6 +326,7 @@ export class Effects {
     }
     this.active.length = 0;
     this.shake = 0;
+    this.pollen.count = 0;
   }
 }
 
@@ -280,10 +338,7 @@ export class Effects {
  */
 /** 現在按攻擊，有沒有人會被打到（與模擬核心的判定完全相同） */
 export function hasTargetInArc(state, self) {
-  for (const t of state.players) {
-    if (canHit(state, self, t)) return true;
-  }
-  return false;
+  return attackWouldHit(state, self);
 }
 
 export { TICK_RATE, HALF_ARC };

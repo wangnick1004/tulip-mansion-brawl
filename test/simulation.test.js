@@ -265,7 +265,7 @@ test('答對可以選卡，選完就拿到卡', () => {
   assert.equal(p.stats.correct, 1);
 });
 
-test('選卡不限時：放著不選，卡片視窗也不會自己關掉', () => {
+test('選卡有一分鐘：五十秒時還在選，超過一分鐘自動拿第一張', () => {
   const s = solo();
   const p = s.players[0];
   startQuiz(s, p);
@@ -273,15 +273,15 @@ test('選卡不限時：放著不選，卡片視窗也不會自己關掉', () =>
   const q = s.questions.get(p.quiz.questionId);
   runTicks(s, 1, () => ({ ...emptyCommand(), answer: p.quiz.order.indexOf(q.answer) }));
   assert.equal(p.quiz.phase, 'picking');
+  const first = p.quiz.choices[0];
 
-  // 等兩分鐘
-  runTicks(s, 120 * TICK_RATE);
-  assert.equal(p.quiz?.phase, 'picking', '選卡不該逾時');
-  assert.deepEqual(p.cards, {}, '沒選就不該自動拿卡');
+  runTicks(s, 50 * TICK_RATE);
+  assert.equal(p.quiz?.phase, 'picking', '一分鐘內不該逾時');
+  assert.deepEqual(p.cards, {});
 
-  runTicks(s, 1, () => ({ ...emptyCommand(), pick: 1 }));
-  assert.equal(p.quiz, null);
-  assert.equal(Object.keys(p.cards).length, 1);
+  runTicks(s, 11 * TICK_RATE);
+  assert.equal(p.quiz, null, '超過一分鐘要自動結束');
+  assert.equal(p.cards[first.id], 1, '逾時拿第一張');
 });
 
 test('答錯會記錄下來，並讓該問答台進入冷卻', () => {

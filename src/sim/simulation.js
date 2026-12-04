@@ -20,6 +20,8 @@ import {
   QUIZ,
   INFECTION,
   TULIP_COLORS,
+  SPIN,
+  POLLEN,
 } from './constants.js';
 import {
   ARENA,
@@ -27,6 +29,7 @@ import {
   SPAWN_POINTS,
   resolveCollision,
   randomWalkablePoint,
+  isWalkable,
   clamp,
 } from './arena.js';
 import { CARDS_BY_ID, drawCardChoices, computeLoadout } from './cards.js';
@@ -38,7 +41,9 @@ import { CARDS_BY_ID, drawCardChoices, computeLoadout } from './cards.js';
  * @property {number} mz 移動方向 z（-1..1）
  * @property {number} ax 瞄準方向 x（單位向量）
  * @property {number} az 瞄準方向 z（單位向量）
- * @property {boolean} attack 是否攻擊
+ * @property {boolean} attack 是否揮擊
+ * @property {boolean} spin 是否放花瓣旋風
+ * @property {boolean} shoot 是否射花粉彈
  * @property {string|null} use 要發動的主動技能 id
  * @property {boolean} interact 是否與問答台互動
  * @property {number|null} answer 答題時選的選項索引
@@ -52,6 +57,8 @@ export function emptyCommand() {
     ax: 0,
     az: 1,
     attack: false,
+    spin: false,
+    shoot: false,
     use: null,
     interact: false,
     answer: null,
@@ -82,6 +89,9 @@ export function createState({ seed = 1, participants = [], questions = [] }) {
     players: [],
     bulbs: [],
     aphids: [],
+    /** 飛行中的花粉彈 */
+    projectiles: [],
+    nextProjectileId: 1,
     stations: QUIZ_STATIONS.map((s) => ({
       id: s.id,
       tier: s.tier,
@@ -125,6 +135,8 @@ export function createState({ seed = 1, participants = [], questions = [] }) {
       loadout: computeLoadout({}),
 
       attackReadyAt: 0,
+      spinReadyAt: 0,
+      shotReadyAt: 0,
       /** cardId -> 可再次使用的 tick */
       activeReadyAt: {},
       /** cardId -> 效果結束的 tick */
@@ -202,6 +214,7 @@ export function step(state, commands) {
     stepPlayer(state, p, cmd);
   }
 
+  stepProjectiles(state);
   stepBulbSpawning(state);
   stepAphids(state);
 
@@ -229,6 +242,8 @@ function stepPlayer(state, p, cmd) {
   stepMovement(state, p, cmd);
   stepActives(state, p, cmd);
   stepAttack(state, p, cmd);
+  stepSpin(state, p, cmd);
+  stepShoot(state, p, cmd);
   stepPickup(state, p);
   stepStationInteract(state, p, cmd);
 }
@@ -324,11 +339,18 @@ function stepAttack(state, p, cmd) {
 
   p.attackReadyAt = state.tick + PLAYER.attackCooldownTicks;
 
+  // 輔助瞄準：扇形裡沒人但身邊有人，就轉過去打
+  const aim = assistedAim(state, p);
+  if (aim) {
+    p.ax = aim.ax;
+    p.az = aim.az;
+  }
+
   let hitSomething = false;
 
   for (const t of state.players) {
     if (!canHit(state, p, t)) continue;
-    applyDamage(state, p, t);
+    applyDamage(state, p, t, PLAYER.attackDamage);
     hitSomething = true;
   }
 
@@ -349,6 +371,17 @@ export function attackReach(p) {
   return PLAYER.attackRange + p.loadout.rangeBonus + currentRadius(p);
 }
 
+/** 花瓣旋風打得到的半徑（同樣是「本體邊緣往外」的算法） */
+export function spinReach(p) {
+  return attackReach(p) + SPIN.reachBonus;
+}
+
+/** t 現在能不能被 p 傷害（不管距離與方向） */
+function isTargetable(state, p, t) {
+  if (t.id === p.id || !t.alive || t.quiz) return false;
+  return state.tick >= t.invulnUntil;
+}
+
 /**
  * 這一下打不打得到 t。
  *
@@ -357,8 +390,7 @@ export function attackReach(p) {
  * 「按鈕說打不到，其實打得到」。判定只能有一份，這是那次的教訓。
  */
 export function canHit(state, p, t) {
-  if (t.id === p.id || !t.alive || t.quiz) return false;
-  if (state.tick < t.invulnUntil) return false;
+  if (!isTargetable(state, p, t)) return false;
 
   const dx = t.x - p.x;
   const dz = t.z - p.z;
@@ -373,8 +405,164 @@ export function canHit(state, p, t) {
   return true;
 }
 
-function applyDamage(state, attacker, target) {
-  let dmg = PLAYER.attackDamage + attacker.loadout.damageBonus;
+/**
+ * 揮擊時的輔助瞄準方向。
+ *
+ * 面向的扇形裡已經有人，就尊重玩家的瞄準（回傳 null）；
+ * 沒有的話，轉向射程內最近的對手；射程內都沒人也回傳 null。
+ * 畫面上的扇形用同一個函式決定要畫向哪裡。
+ */
+export function assistedAim(state, p) {
+  // 只幫真人：電腦本來就直接朝目標出手，再加輔助會讓牠們強到打亂平衡
+  // （實測擊倒數變兩倍，答題拿到的球根被打散，答題的優勢消失）
+  if (!PLAYER.aimAssist || p.isBot) return null;
+  for (const t of state.players) if (canHit(state, p, t)) return null;
+
+  let best = null;
+  let bestD = Infinity;
+  for (const t of state.players) {
+    if (!isTargetable(state, p, t)) continue;
+    const d = Math.hypot(t.x - p.x, t.z - p.z);
+    if (d > attackReach(p) + currentRadius(t) || d < 1e-6) continue;
+    if (d < bestD) {
+      bestD = d;
+      best = t;
+    }
+  }
+  if (!best) return null;
+  return { ax: (best.x - p.x) / bestD, az: (best.z - p.z) / bestD };
+}
+
+/** 現在揮擊，會不會打到人（含輔助瞄準）。攻擊鍵發亮與扇形變色都用這個。 */
+export function attackWouldHit(state, p) {
+  const aim = assistedAim(state, p);
+  const probe = aim ? { ...p, ax: aim.ax, az: aim.az } : p;
+  for (const t of state.players) if (canHit(state, probe, t)) return true;
+  return false;
+}
+
+/** 現在放旋風，會打到幾個人 */
+export function spinTargets(state, p) {
+  let n = 0;
+  for (const t of state.players) {
+    if (!isTargetable(state, p, t)) continue;
+    if (Math.hypot(t.x - p.x, t.z - p.z) <= spinReach(p) + currentRadius(t)) n++;
+  }
+  return n;
+}
+
+/* ── 花瓣旋風 ── */
+
+function stepSpin(state, p, cmd) {
+  if (!cmd.spin || state.tick < p.spinReadyAt) return;
+
+  p.spinReadyAt = state.tick + SPIN.cooldownTicks;
+  // 旋風之後不能馬上接揮擊，避免同一瞬間打兩次
+  p.attackReadyAt = Math.max(p.attackReadyAt, state.tick + PLAYER.attackCooldownTicks);
+
+  const reach = spinReach(p);
+  let hits = 0;
+  for (const t of state.players) {
+    if (!isTargetable(state, p, t)) continue;
+    if (Math.hypot(t.x - p.x, t.z - p.z) > reach + currentRadius(t)) continue;
+    applyDamage(state, p, t, SPIN.damage);
+    hits++;
+  }
+  state.events.push({ type: 'spin', playerId: p.id, x: p.x, z: p.z, reach, hits });
+}
+
+/* ── 花粉彈 ── */
+
+/**
+ * 花粉彈的自動瞄準：射程內、沒有被牆擋住的對手裡，挑「最近」的一位；
+ * 偏離面向太多的對手會被當成比較遠，所以大致朝前方時會打前方的人。
+ * 沒有目標就回傳 null，照面向直直射出去。
+ */
+export function shotAim(state, p) {
+  let best = null;
+  let bestScore = Infinity;
+  for (const t of state.players) {
+    if (!isTargetable(state, p, t)) continue;
+    const dx = t.x - p.x;
+    const dz = t.z - p.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 1e-6 || d > POLLEN.range + currentRadius(t)) continue;
+    if (!lineClear(p.x, p.z, t.x, t.z)) continue;
+    const dot = (dx / d) * p.ax + (dz / d) * p.az;
+    const score = dot >= PLAYER.attackArcCos ? d : d * POLLEN.offAxisPenalty;
+    if (score < bestScore) {
+      bestScore = score;
+      best = { ax: dx / d, az: dz / d };
+    }
+  }
+  return best;
+}
+
+/** 兩點之間有沒有牆（每 0.4 單位取樣一次，對這個場地的牆厚度足夠） */
+function lineClear(x0, z0, x1, z1) {
+  const d = Math.hypot(x1 - x0, z1 - z0);
+  const n = Math.ceil(d / 0.4);
+  for (let i = 1; i < n; i++) {
+    const t = i / n;
+    if (!isWalkable(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, 0)) return false;
+  }
+  return true;
+}
+
+function stepShoot(state, p, cmd) {
+  if (!cmd.shoot || state.tick < p.shotReadyAt) return;
+  p.shotReadyAt = state.tick + POLLEN.cooldownTicks;
+
+  const aim = shotAim(state, p);
+  if (aim) {
+    p.ax = aim.ax;
+    p.az = aim.az;
+  }
+  const r = currentRadius(p);
+  state.projectiles.push({
+    id: state.nextProjectileId++,
+    ownerId: p.id,
+    x: p.x + p.ax * r,
+    z: p.z + p.az * r,
+    vx: p.ax * POLLEN.speed,
+    vz: p.az * POLLEN.speed,
+    dieAt: state.tick + Math.ceil((POLLEN.range / POLLEN.speed) * TICK_RATE),
+  });
+  state.events.push({ type: 'shoot', playerId: p.id, x: p.x, z: p.z, aimed: !!aim });
+}
+
+/** 推進花粉彈：分三小步移動，撞牆或打中人就消失 */
+function stepProjectiles(state) {
+  const SUB = 3;
+  const kept = [];
+  for (const b of state.projectiles) {
+    const owner = state.players.find((p) => p.id === b.ownerId);
+    let alive = state.tick < b.dieAt && !!owner;
+
+    for (let s = 0; s < SUB && alive; s++) {
+      b.x += (b.vx * DT) / SUB;
+      b.z += (b.vz * DT) / SUB;
+      if (!isWalkable(b.x, b.z, 0)) {
+        alive = false;
+        state.events.push({ type: 'pollen_end', x: b.x, z: b.z, hit: false });
+        break;
+      }
+      for (const t of state.players) {
+        if (!isTargetable(state, owner, t)) continue;
+        if (Math.hypot(t.x - b.x, t.z - b.z) > currentRadius(t) + POLLEN.radius) continue;
+        applyDamage(state, owner, t, POLLEN.damage);
+        state.events.push({ type: 'pollen_end', x: b.x, z: b.z, hit: true });
+        alive = false;
+        break;
+      }
+    }
+    if (alive) kept.push(b);
+  }
+  state.projectiles = kept;
+}
+
+function applyDamage(state, attacker, target, base) {
+  let dmg = base + attacker.loadout.damageBonus;
 
   // 感染會降低攻擊力
   if (state.tick < attacker.infectedUntil) dmg *= INFECTION.infectedDamageMult;

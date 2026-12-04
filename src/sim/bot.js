@@ -9,8 +9,15 @@
  * 這是教學設計的選擇：讓認真答題的真人能明顯勝出。
  */
 
-import { emptyCommand, currentRadius, isInfected, attackReach } from './simulation.js';
-import { BOT, QUIZ, TICK_RATE } from './constants.js';
+import {
+  emptyCommand,
+  currentRadius,
+  isInfected,
+  attackReach,
+  spinTargets,
+  shotAim,
+} from './simulation.js';
+import { BOT, QUIZ, TICK_RATE, POLLEN } from './constants.js';
 import { CARDS_BY_ID } from './cards.js';
 import { QUIZ_STATIONS } from './arena.js';
 
@@ -233,9 +240,17 @@ function chaseTarget(state, p, bot, cmd) {
     cmd.mz *= 0.2;
   }
 
-  // 距離稍遠時用口針突刺拉近
+  // 身邊有兩個人以上才放花瓣旋風（每次能放就放會讓戰鬥太密集，答題的優勢會被打散）
+  if (state.tick >= p.spinReadyAt && spinTargets(state, p) >= 2) {
+    cmd.spin = true;
+  }
+
+  // 距離稍遠時用口針突刺拉近，同時用花粉彈消耗
   if (d > range && d < range + 5) {
     cmd.use = pickActive(state, p, ['stylet_thrust']);
+  }
+  if (d > range && d < POLLEN.range && state.tick >= p.shotReadyAt && shotAim(state, p)) {
+    cmd.shoot = true;
   }
 
   return cmd;

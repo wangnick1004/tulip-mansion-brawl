@@ -16,9 +16,9 @@
     <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="鬱金香大亂鬥" />
-    <meta name="theme-color" content="#1a1410" />
+    <meta name="theme-color" content="#fdf3ea" />
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
@@ -30,19 +30,28 @@
         <div id="timer">08:00</div>
         <div id="selfstat"><span id="bulbs">0</span> 球根</div>
         <div id="status"></div>
+        <button id="help" aria-label="遊戲說明">?</button>
       </div>
 
       <ol id="leaderboard"></ol>
 
       <div id="cards"></div>
 
-      <div id="hint">WASD 移動 · 滑鼠瞄準 · 左鍵攻擊 · E 站上問答台 · 1/2/3 發動技能</div>
+      <!-- 桌機：三種攻擊的冷卻 -->
+      <div id="moves">
+        <span id="mv-spin" class="mv"><b>Q</b> 花瓣旋風</span>
+        <span id="mv-shoot" class="mv"><b>右鍵</b> 花粉彈</span>
+      </div>
+
+      <div id="hint">WASD 移動 · 左鍵揮擊 · 右鍵花粉彈 · Q 旋風 · E 答題 · 1/2/3 技能</div>
 
       <!-- 觸控操作：只在手機顯示 -->
       <div id="touch-ui" class="hidden">
         <div id="stick"><div id="knob"></div></div>
         <button id="btn-interact" aria-label="站上問答台">答題</button>
-        <button id="btn-attack" aria-label="攻擊">攻擊</button>
+        <button id="btn-spin" class="move" aria-label="花瓣旋風">旋風</button>
+        <button id="btn-shoot" class="move" aria-label="花粉彈">花粉</button>
+        <button id="btn-attack" aria-label="揮擊">揮擊</button>
       </div>
     </div>
 
@@ -62,9 +71,25 @@
     <!-- 開場的操作提示，幾秒後自動消失 -->
     <div id="touch-hint" class="hidden">
       <div>左半邊<b>拖曳</b>移動</div>
-      <div>腳下<b>扇形</b>內的對手才打得到</div>
+      <div>右下角：<b>揮擊</b>（會自動轉向）、<b>旋風</b>、<b>花粉</b></div>
       <div>走到發亮的台子按<b>答題</b>換技能</div>
       <div id="a2hs-tip" class="tip hidden">Safari：<b>分享</b> →「<b>加入主畫面</b>」可以全螢幕玩</div>
+    </div>
+
+    <!-- 進入遊戲前的說明；遊戲中按右上角的 ? 可以再打開（會暫停） -->
+    <div id="intro" class="overlay">
+      <div class="panel wide">
+        <div class="intro-head">
+          <div>
+            <h1>鬱金香豪宅大亂鬥</h1>
+            <p class="lead" id="intro-lead"></p>
+          </div>
+          <button id="intro-go">開始遊戲</button>
+        </div>
+        <div id="intro-body"></div>
+        <p class="controls touch-only" id="intro-touch"></p>
+        <p class="controls desk-only" id="intro-desk"></p>
+      </div>
     </div>
 
     <!-- 答題視窗 -->
@@ -99,7 +124,7 @@
     <!-- 選卡 -->
     <div id="pick" class="overlay hidden">
       <div class="panel">
-        <h2>答對了，選一張卡</h2>
+        <h2>答對了，選一張卡 <small id="pick-timer"></small></h2>
         <div id="pick-options"></div>
       </div>
     </div>

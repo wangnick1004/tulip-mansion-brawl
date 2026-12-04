@@ -11,9 +11,11 @@ import {
   secondsLeft,
   isInfected,
   currentRadius,
+  spinTargets,
+  shotAim,
 } from '../sim/simulation.js';
 import { CARDS_BY_ID, describeCard } from '../sim/cards.js';
-import { TICK_RATE, QUIZ } from '../sim/constants.js';
+import { TICK_RATE, QUIZ, SPIN, POLLEN, MATCH_SECONDS, PLAYER } from '../sim/constants.js';
 import { hasTargetInArc } from './effects.js';
 
 const $ = (id) => document.getElementById(id);
@@ -225,6 +227,25 @@ export class Hud {
 
     const canQuiz = playable && interactBlockReason(state, self) === null;
     interact.classList.toggle('ready', canQuiz);
+
+    // 旋風與花粉：冷卻用按鈕上的扇形遮罩表示；旋風打得到人時發亮
+    this.updateMove($('btn-spin'), state, self.spinReadyAt, SPIN.cooldownTicks,
+      playable && spinTargets(state, self) > 0);
+    this.updateMove($('btn-shoot'), state, self.shotReadyAt, POLLEN.cooldownTicks,
+      playable && !!shotAim(state, self));
+    this.updateMove($('mv-spin'), state, self.spinReadyAt, SPIN.cooldownTicks,
+      playable && spinTargets(state, self) > 0);
+    this.updateMove($('mv-shoot'), state, self.shotReadyAt, POLLEN.cooldownTicks,
+      playable && !!shotAim(state, self));
+  }
+
+  updateMove(el, state, readyAt, cooldown, hasTarget) {
+    if (!el) return;
+    const left = Math.max(0, readyAt - state.tick);
+    const frac = left / cooldown;
+    el.style.setProperty('--cd', frac.toFixed(3));
+    el.classList.toggle('cooling', left > 0);
+    el.classList.toggle('ready', left === 0 && hasTarget);
   }
 
   /**
@@ -292,6 +313,10 @@ export class Hud {
     if (quiz.phase === 'picking') {
       $('quiz').classList.add('hidden');
       $('pick').classList.remove('hidden');
+      const pickLeft = Math.max(0, Math.ceil((quiz.endsAt - state.tick) / TICK_RATE));
+      $('pick-timer').textContent = Number.isFinite(pickLeft)
+        ? `慢慢看，還有 ${pickLeft} 秒${pickLeft <= 10 ? '（時間到自動拿第 1 張）' : ''}`
+        : '';
 
       if (this.shownPickCount !== quiz.choices.length || this.shownQuestionId !== null) {
         this.shownQuestionId = null;
@@ -436,3 +461,55 @@ export function interactBlockReason(state, self) {
 }
 
 export { QUIZ };
+
+/**
+ * 進入遊戲前的說明。
+ *
+ * 數字（時間、冷卻、選卡時限）一律從 constants.js 取，改平衡時說明不會過時。
+ */
+export function renderIntro() {
+  const sec = (t) => Math.round(t / TICK_RATE);
+  $('intro-lead').textContent =
+    `你是一朵鬱金香。${MATCH_SECONDS / 60} 分鐘內，身上球根最多的人獲勝。`;
+
+  const items = [
+    {
+      icon: 'grow',
+      title: '撿球根長大',
+      body: '走過地上的球根就會撿起來：身體變大、血變多。' +
+        `被擊倒會掉一半球根，${sec(PLAYER.respawnTicks)} 秒後重生。`,
+    },
+    {
+      icon: 'fight',
+      title: '三種攻擊',
+      body:
+        '<b>揮擊</b>：打前方扇形，身邊有人會自動轉過去打。<br>' +
+        `<b>花瓣旋風</b>：打身邊一整圈，每 ${sec(SPIN.cooldownTicks)} 秒一次。<br>` +
+        '<b>花粉彈</b>：遠距離、自動瞄準，會被牆擋住。',
+    },
+    {
+      icon: 'quiz',
+      title: '答題換技能',
+      body:
+        '走到<b>發亮的問答台</b>按「答題」。答對拿球根，' +
+        `再從三張技能卡挑一張（有 ${sec(QUIZ.pickTicks)} 秒慢慢選，答題時不會被打）。` +
+        '答錯會告訴你正確答案與原因。',
+    },
+    {
+      icon: 'bug',
+      title: '小心蚜蟲',
+      body: '被蚜蟲碰到會感染病毒：攻擊變弱、花瓣出現條紋。' +
+        '白色和黃色的花被感染也看不出來——這就是 TBV 難防的原因。',
+    },
+  ];
+  $('intro-body').innerHTML = items
+    .map((it) => `<div class="intro-card"><i class="ico ${it.icon}"></i>` +
+      `<h3>${it.title}</h3><p>${it.body}</p></div>`)
+    .join('');
+
+  $('intro-touch').innerHTML =
+    '<b>左半邊拖曳</b>移動 · 右下角：<b>揮擊</b>、<b>旋風</b>、<b>花粉</b>、<b>答題</b> · 拿到的技能在左下角點一下發動';
+  $('intro-desk').innerHTML =
+    '<b>WASD</b> 移動 · <b>滑鼠</b>瞄準 · <b>左鍵</b>揮擊 · <b>右鍵</b>花粉彈 · <b>Q</b> 旋風 · ' +
+    '<b>E</b> 答題 · <b>1/2/3</b> 技能';
+}

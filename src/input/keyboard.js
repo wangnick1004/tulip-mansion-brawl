@@ -20,7 +20,9 @@ export class InputController {
     this.keys = new Set();
     this.mouse = { x: 0, z: 1 };
     /** 單幀有效的按鍵，送出後清空 */
-    this.pending = { attack: false, interact: false, use: null };
+    this.pending = { attack: false, interact: false, use: null, spin: false };
+    /** 右鍵按住連射花粉彈 */
+    this.shootHeld = false;
     /** 攻擊鍵是否按住（按住可連打） */
     this.attackHeld = false;
 
@@ -29,6 +31,7 @@ export class InputController {
     addEventListener('blur', () => {
       this.keys.clear();
       this.attackHeld = false;
+      this.shootHeld = false;
     });
 
     canvas.addEventListener('mousemove', (e) => this.onMouseMove(e));
@@ -37,9 +40,11 @@ export class InputController {
         this.attackHeld = true;
         this.pending.attack = true;
       }
+      if (e.button === 2) this.shootHeld = true;
     });
     addEventListener('mouseup', (e) => {
       if (e.button === 0) this.attackHeld = false;
+      if (e.button === 2) this.shootHeld = false;
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
@@ -47,6 +52,7 @@ export class InputController {
   onKeyDown(e) {
     this.keys.add(e.code);
     if (e.code === 'KeyE') this.pending.interact = true;
+    if (e.code === 'KeyQ') this.pending.spin = true;
     if (e.code === 'Space') {
       this.pending.attack = true;
       e.preventDefault();
@@ -100,10 +106,13 @@ export class InputController {
     }
 
     cmd.attack = this.pending.attack || this.attackHeld;
+    cmd.spin = this.pending.spin;
+    cmd.shoot = this.shootHeld || this.keys.has('KeyF');
     cmd.interact = this.pending.interact;
 
     this.pending.attack = false;
     this.pending.interact = false;
+    this.pending.spin = false;
 
     return cmd;
   }

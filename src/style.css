@@ -1,12 +1,16 @@
 :root {
-  --bg: #1a1410;
-  --panel: rgba(28, 22, 18, 0.95);
-  --ink: #f2e9df;
-  --muted: #a89a8c;
-  --accent: #e8b84b;
-  --good: #7fc47f;
-  --bad: #e0745f;
-  --line: rgba(242, 233, 223, 0.16);
+  /*
+   * 明亮的花園配色：奶油白的卡片、深可可色的字、鬱金香粉當重點色。
+   * 實機回饋希望「配色調亮，有花朵繁榮的樣子」，原本是深咖啡底。
+   */
+  --bg: #fdf3ea;
+  --panel: rgba(255, 251, 246, 0.94);
+  --ink: #3b2a24;
+  --muted: #85706a;
+  --accent: #d24a78;
+  --good: #3f9a4a;
+  --bad: #d9463b;
+  --line: rgba(120, 70, 60, 0.18);
 }
 
 * {
@@ -167,7 +171,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(10, 8, 6, 0.74);
+  background: rgba(90, 55, 45, 0.32);
   backdrop-filter: blur(3px);
   z-index: 10;
 }
@@ -258,7 +262,7 @@ body {
 .opt {
   pointer-events: auto;
   text-align: left;
-  background: rgba(242, 233, 223, 0.05);
+  background: rgba(120, 70, 60, 0.05);
   border: 1px solid var(--line);
   border-radius: 9px;
   padding: 12px 15px;
@@ -270,7 +274,7 @@ body {
 }
 
 .opt:hover {
-  background: rgba(232, 184, 75, 0.14);
+  background: rgba(210, 74, 120, 0.14);
   border-color: var(--accent);
 }
 
@@ -283,7 +287,7 @@ body {
 .cardopt {
   pointer-events: auto;
   text-align: left;
-  background: rgba(242, 233, 223, 0.05);
+  background: rgba(120, 70, 60, 0.05);
   border: 1px solid var(--line);
   border-radius: 9px;
   padding: 13px 16px;
@@ -327,9 +331,9 @@ body {
   margin-left: 7px;
   padding: 1px 6px;
   border-radius: 4px;
-  background: rgba(242, 233, 223, 0.12);
+  background: rgba(120, 70, 60, 0.12);
 }
-.cardopt .name .kind.active { background: rgba(232, 184, 75, 0.25); color: var(--accent); }
+.cardopt .name .kind.active { background: rgba(210, 74, 120, 0.25); color: var(--accent); }
 .cardopt .name .owned { font-size: 11px; color: var(--muted); margin-left: 7px; font-weight: 400; }
 .cardopt .num { color: var(--accent); margin-right: 7px; }
 .cardopt .effect {
@@ -415,8 +419,8 @@ body {
   max-width: min(420px, 70vw);
   padding: 8px 16px;
   border-radius: 999px;
-  background: rgba(20, 15, 12, 0.9);
-  border: 1px solid rgba(232, 184, 75, 0.5);
+  background: rgba(255, 250, 244, 0.9);
+  border: 1px solid rgba(210, 74, 120, 0.5);
   color: var(--ink);
   font-size: 13.5px;
   text-align: center;
@@ -452,7 +456,7 @@ body {
   text-align: center;
   padding: 14px 22px;
   border-radius: 12px;
-  background: rgba(20, 15, 12, 0.78);
+  background: rgba(255, 250, 244, 0.78);
   border: 1px solid rgba(224, 116, 95, 0.5);
   color: var(--muted);
   font-size: 13px;
@@ -545,7 +549,7 @@ body {
   pointer-events: auto;
   margin-top: 18px;
   background: var(--accent);
-  color: #241a0c;
+  color: #fff;
   border: 0;
   border-radius: 8px;
   padding: 11px 22px;
@@ -569,9 +573,9 @@ body {
   width: 124px;
   height: 124px;
   margin: -62px 0 0 -62px;
-  border: 2px solid rgba(242, 233, 223, 0.22);
+  border: 2px solid rgba(120, 70, 60, 0.22);
   border-radius: 50%;
-  background: rgba(242, 233, 223, 0.07);
+  background: rgba(120, 70, 60, 0.07);
   pointer-events: none;
   z-index: 5;
 }
@@ -584,8 +588,8 @@ body {
   height: 54px;
   margin: -27px 0 0 -27px;
   border-radius: 50%;
-  background: rgba(232, 184, 75, 0.55);
-  border: 2px solid rgba(242, 233, 223, 0.5);
+  background: rgba(210, 74, 120, 0.55);
+  border: 2px solid rgba(120, 70, 60, 0.5);
 }
 
 #btn-attack,
@@ -593,8 +597,9 @@ body {
   position: fixed;
   pointer-events: auto;
   border-radius: 50%;
-  border: 2px solid rgba(242, 233, 223, 0.28);
-  color: var(--ink);
+  border: 2px solid rgba(255, 255, 255, 0.6);
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
   font: inherit;
   font-weight: 700;
   -webkit-tap-highlight-color: transparent;
@@ -611,17 +616,17 @@ body {
  */
 #btn-attack.ready,
 #btn-interact.ready {
-  border-color: rgba(242, 233, 223, 0.85);
+  border-color: rgba(120, 70, 60, 0.85);
   animation: btn-ready 1.1s ease-in-out infinite;
 }
 
 @keyframes btn-ready {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(232, 184, 75, 0.5);
+    box-shadow: 0 0 0 0 rgba(210, 74, 120, 0.5);
   }
   50% {
-    box-shadow: 0 0 0 9px rgba(232, 184, 75, 0);
+    box-shadow: 0 0 0 9px rgba(210, 74, 120, 0);
   }
 }
 
@@ -647,10 +652,10 @@ body {
 }
 
 #btn-interact {
-  right: calc(130px + env(safe-area-inset-right));
-  bottom: calc(58px + env(safe-area-inset-bottom));
-  width: 74px;
-  height: 74px;
+  right: calc(128px + env(safe-area-inset-right));
+  bottom: calc(104px + env(safe-area-inset-bottom));
+  width: 68px;
+  height: 68px;
   font-size: 15px;
   background: rgba(111, 168, 196, 0.5);
 }
@@ -673,7 +678,7 @@ body {
 
 .cardchip.pressed {
   transform: scale(0.9);
-  background: rgba(232, 184, 75, 0.3);
+  background: rgba(210, 74, 120, 0.3);
   border-color: var(--accent);
   transition-duration: 0.04s;
 }
@@ -683,7 +688,7 @@ body {
 .cardopt:active,
 #again:active {
   transform: scale(0.97);
-  background: rgba(232, 184, 75, 0.2);
+  background: rgba(210, 74, 120, 0.2);
 }
 
 /*
@@ -705,7 +710,8 @@ body.touch #cards {
 #rotate-hint {
   position: fixed;
   left: 50%;
-  bottom: calc(150px + env(safe-area-inset-bottom));
+  /* 放在上方：下方是攻擊鍵群，放那裡會蓋住「答題」 */
+  top: calc(64px + env(safe-area-inset-top));
   transform: translateX(-50%);
   background: var(--panel);
   border: 1px solid var(--line);
@@ -734,7 +740,7 @@ body.touch #cards {
   flex-direction: column;
   gap: 8px;
   text-align: center;
-  background: rgba(20, 15, 12, 0.82);
+  background: rgba(255, 250, 244, 0.82);
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 16px 20px;
@@ -989,4 +995,240 @@ body.touch #cards {
     overflow: hidden;
   }
   .cardopt .know.ref { display: none; }
+}
+
+/*
+ * 另外兩種攻擊：旋風在揮擊鍵上方，花粉在揮擊鍵左邊，拇指不用移太遠。
+ * 冷卻用一個逆時針縮小的暗色扇形表示（--cd 由 HUD 每幀更新，1 = 剛用完）。
+ */
+#touch-ui .move {
+  position: fixed;
+  pointer-events: auto;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.6);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+  z-index: 5;
+  transition: transform 0.14s ease, box-shadow 0.2s ease;
+}
+#btn-spin {
+  right: calc(38px + env(safe-area-inset-right));
+  bottom: calc(134px + env(safe-area-inset-bottom));
+  background: rgba(214, 94, 160, 0.72);
+}
+#btn-shoot {
+  right: calc(128px + env(safe-area-inset-right));
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  background: rgba(226, 178, 40, 0.78);
+}
+#touch-ui .move.pressed {
+  transform: scale(0.88);
+  transition-duration: 0.04s;
+}
+#touch-ui .move.ready {
+  animation: btn-ready 1.1s ease-in-out infinite;
+}
+#touch-ui .move::after,
+#moves .mv::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: conic-gradient(rgba(40, 25, 20, 0.55) calc(var(--cd, 0) * 360deg), transparent 0);
+  pointer-events: none;
+}
+
+/* 桌機：旋風與花粉的冷卻顯示在右下 */
+#moves {
+  position: fixed;
+  right: 16px;
+  bottom: 14px;
+  display: flex;
+  gap: 8px;
+}
+body.touch #moves {
+  display: none;
+}
+#moves .mv {
+  position: relative;
+  overflow: hidden;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 13px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+#moves .mv b {
+  color: var(--accent);
+  margin-right: 3px;
+}
+#moves .mv.ready {
+  border-color: var(--accent);
+}
+
+/* 計時與球根數直接疊在明亮的場景上，給一個奶油色底才看得清楚 */
+#topbar {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 4px 12px;
+  width: max-content;
+  box-shadow: 0 2px 10px rgba(120, 70, 60, 0.12);
+}
+#help {
+  pointer-events: auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: rgba(210, 74, 120, 0.12);
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+#hint {
+  text-shadow: 0 0 4px rgba(255, 255, 255, 0.9);
+  color: var(--ink);
+}
+
+/* ── 遊戲說明 ── */
+#intro .panel {
+  max-height: 92dvh;
+  overflow-y: auto;
+}
+.intro-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  position: sticky;
+  top: -1px;
+  background: var(--panel);
+  padding-bottom: 8px;
+  z-index: 1;
+}
+#intro h1 {
+  margin: 0;
+  font-size: 24px;
+  color: var(--accent);
+  letter-spacing: 0.04em;
+}
+#intro .lead {
+  margin: 4px 0 0;
+  font-size: 15px;
+}
+#intro-go {
+  pointer-events: auto;
+  flex: none;
+  padding: 12px 22px;
+  min-height: 46px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #e0608c, #f29a5c);
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(210, 74, 120, 0.35);
+}
+#intro-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+.intro-card {
+  position: relative;
+  padding: 10px 12px 10px 50px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid var(--line);
+}
+.intro-card h3 {
+  margin: 0 0 3px;
+  font-size: 15px;
+}
+.intro-card p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+.intro-card b {
+  color: var(--accent);
+}
+/* 用純 CSS 畫的小圖示，不依賴表情符號字型 */
+.ico {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+.ico.grow { background: radial-gradient(circle at 50% 60%, #c9a46a 45%, #8b6a3e 46% 52%, transparent 53%), #f6e6c8; }
+.ico.fight { background: conic-gradient(from 210deg, #e0608c 0 120deg, #ffe3ec 0); }
+.ico.quiz { background: radial-gradient(circle, #fff 35%, transparent 36%), #6fa8c4; }
+.ico.bug { background: radial-gradient(circle at 40% 45%, #6a9a3a 32%, transparent 33%), radial-gradient(circle at 65% 60%, #6a9a3a 22%, transparent 23%), #e8f3dc; }
+#intro .controls {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+#intro .controls b {
+  color: var(--ink);
+}
+body.touch #intro .desk-only,
+body:not(.touch) #intro .touch-only {
+  display: none;
+}
+#pick-timer {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+  margin-left: 8px;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  #intro .panel {
+    padding: 12px 16px;
+  }
+  #intro h1 {
+    font-size: 18px;
+  }
+  #intro .lead {
+    font-size: 13px;
+  }
+  #intro-go {
+    padding: 9px 18px;
+    min-height: 42px;
+  }
+  #intro-body {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 7px;
+  }
+  .intro-card {
+    padding: 7px 10px 7px 44px;
+  }
+  .intro-card h3 {
+    font-size: 13.5px;
+  }
+  .intro-card p {
+    font-size: 11.5px;
+    line-height: 1.45;
+  }
+  .ico {
+    width: 24px;
+    height: 24px;
+    left: 10px;
+    top: 9px;
+  }
 }
