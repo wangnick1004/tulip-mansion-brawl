@@ -228,6 +228,8 @@ function frame(now) {
 function handleEvents(state) {
   // 揮擊、命中、擊倒的特效
   scene.effects.handleEvents(state, SELF_ID);
+  // 角色動畫（揮擊前傾、旋風轉圈、被打閃紅、倒下、重生）
+  scene.onEvents(state);
 
   for (const e of state.events) {
     if (e.type === 'quiz_wrong' && e.playerId === SELF_ID) {

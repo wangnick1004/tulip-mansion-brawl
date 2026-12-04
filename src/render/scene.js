@@ -63,6 +63,21 @@ const PALETTE = {
 const WALL_HEIGHT = 1.2;
 const PROP_HEIGHT = 0.7;
 
+/** 陰影相機的半徑（世界單位），跟著鏡頭移動 */
+const SHADOW = { half: 20 };
+
+/**
+ * 角色動畫的時間長度（秒）。全部只是畫面效果，不影響判定。
+ */
+const ANIM = {
+  attack: 0.22, // 揮擊：往前一頓
+  shoot: 0.16, // 花粉：小後座力
+  spin: 0.42, // 旋風：原地轉一圈
+  hit: 0.2, // 被打：閃紅、壓扁
+  fall: 0.75, // 被擊倒：往後倒下、縮小消失
+  pop: 0.35, // 重生：從地上彈出來
+};
+
 /** 感染時斑駁條紋的顏色——花青素被抑制後露出的底色 */
 const STREAK_COLOR = 0xf4efe6;
 
@@ -144,6 +159,18 @@ export class Scene {
     const coarse = matchMedia('(pointer: coarse)').matches;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.5 : 2));
 
+    /*
+     * 光影：即時陰影 + 色調映射。
+     *  - 陰影只有一盞主光會投射，陰影範圍跟著鏡頭走（見 syncShadow），
+     *    所以一張陰影貼圖就夠，手機用 1024、桌機 2048 且邊緣柔化。
+     *  - Neutral 色調映射讓明亮的花園不會過曝，顏色又不像 ACES 那樣偏黃偏暗。
+     */
+    this.coarse = coarse;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = coarse ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+
     this.scene = new THREE.Scene();
     // 明亮的花園：淡奶油色的天空，遠處融進霧裡
     this.scene.background = new THREE.Color(PALETTE.sky);
@@ -196,12 +223,28 @@ export class Scene {
 
   buildLights() {
     // 天空與草地的半球光讓陰影面也帶一點綠與暖色，整體比較明亮
-    this.scene.add(new THREE.HemisphereLight(0xfff6e8, 0xb8d99a, 0.75));
-    this.scene.add(new THREE.AmbientLight(0xfff1e0, 0.45));
+    // 補光壓低、主光加強：有明暗對比，陰影才看得出來
+    this.scene.add(new THREE.HemisphereLight(0xfff6e8, 0xa9d08a, 0.6));
+    this.scene.add(new THREE.AmbientLight(0xfff1e0, 0.15));
 
-    const key = new THREE.DirectionalLight(0xfff4e0, 1.35);
+    const key = new THREE.DirectionalLight(0xfff1d6, 2.1);
     key.position.set(18, 34, 12);
-    this.scene.add(key);
+    key.castShadow = true;
+    const size = this.coarse ? 1024 : 2048;
+    key.shadow.mapSize.set(size, size);
+    // 陰影相機只涵蓋鏡頭周圍，解析度才夠；範圍要大於手機橫放時的可視區
+    const cam = key.shadow.camera;
+    cam.left = -SHADOW.half;
+    cam.right = SHADOW.half;
+    cam.top = SHADOW.half;
+    cam.bottom = -SHADOW.half;
+    cam.near = 1;
+    cam.far = 90;
+    key.shadow.bias = -0.0006;
+    key.shadow.normalBias = 0.03;
+    key.shadow.radius = 3;
+    this.scene.add(key, key.target);
+    this.keyLight = key;
 
     const fill = new THREE.DirectionalLight(0xffd6e4, 0.4);
     fill.position.set(-20, 18, -14);
@@ -216,6 +259,7 @@ export class Scene {
     );
     lawn.rotation.x = -Math.PI / 2;
     lawn.position.y = -0.02;
+    lawn.receiveShadow = true;
     this.scene.add(lawn);
 
     const base = new THREE.Mesh(
@@ -223,6 +267,7 @@ export class Scene {
       new THREE.MeshStandardMaterial({ color: PALETTE.floor, roughness: 0.95 }),
     );
     base.rotation.x = -Math.PI / 2;
+    base.receiveShadow = true;
     this.scene.add(base);
 
     // 四個區域各自的地板色，讓玩家一眼看出自己在哪個房間
@@ -235,6 +280,7 @@ export class Scene {
       );
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.set((r.min[0] + r.max[0]) / 2, 0.02, (r.min[1] + r.max[1]) / 2);
+      mesh.receiveShadow = true;
       this.scene.add(mesh);
     }
   }
@@ -370,7 +416,10 @@ export class Scene {
     ]) {
       if (geos.length === 0) continue;
       const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
-      this.scene.add(new THREE.Mesh(merged, mat));
+      const mesh = new THREE.Mesh(merged, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      this.scene.add(mesh);
     }
   }
 
@@ -405,6 +454,9 @@ export class Scene {
       }
 
       node.root.position.set(s.pos[0], 0, s.pos[1]);
+      node.root.traverse((o) => {
+        if (o.isMesh) o.castShadow = true;
+      });
       this.scene.add(node.root);
       this.stationNodes.push(node);
     }
@@ -441,6 +493,7 @@ export class Scene {
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.count = 0;
       mesh.frustumCulled = false; // 實例散布全場，整體剔除會誤判
+      mesh.castShadow = true; // 球根與蚜蟲都有影子，飛在空中的蚜蟲才看得出高度
       this.scene.add(mesh);
       return mesh;
     });
@@ -490,7 +543,9 @@ export class Scene {
     if (!bar.group.visible) return;
 
     const scale = currentRadius(p) / BASE_RADIUS;
-    bar.group.position.set(p.x, HP_BAR.lift * scale, p.z);
+    const ax = entry.anim?.rx ?? p.x;
+    const az = entry.anim?.rz ?? p.z;
+    bar.group.position.set(ax, HP_BAR.lift * scale, az);
     bar.fill.scale.x = Math.max(0.001, ratio);
     bar.fill.material =
       ratio <= HP_BAR.lowRatio ? this.hpMats.low : isSelf ? this.hpMats.self : this.hpMats.enemy;
@@ -508,17 +563,27 @@ export class Scene {
 
     if (!this.models.tulip) return this.createFallbackMesh(hex);
 
-    const { root, materials } = cloneWithMaterials(this.models.tulip, ['Petal', 'PetalStreak']);
+    const { root: model, materials } = cloneWithMaterials(this.models.tulip, ['Petal', 'PetalStreak']);
     if (materials.Petal) materials.Petal.color.setHex(hex);
     if (materials.PetalStreak) materials.PetalStreak.color.setHex(hex);
+    return this.wrapPlayer(model, materials.Petal ?? null, materials.PetalStreak ?? null, hex);
+  }
 
+  /**
+   * 角色分兩層：外層 root 管位置、朝向、體型；內層 body 管動畫（彈跳、前傾、旋轉）。
+   * 分開之後動畫不會和朝向互相干擾。
+   */
+  wrapPlayer(model, petal, streak, hex) {
+    model.traverse((o) => {
+      if (o.isMesh) o.castShadow = true;
+    });
+    const body = new THREE.Group();
+    body.rotation.order = 'YXZ';
+    body.add(model);
+    const root = new THREE.Group();
+    root.add(body);
     this.scene.add(root);
-    return {
-      root,
-      petal: materials.Petal ?? null,
-      streak: materials.PetalStreak ?? null,
-      baseColor: hex,
-    };
+    return { root, body, petal, streak, baseColor: hex, anim: newAnim() };
   }
 
   /** 模型載不進來時的方塊暫代版 */
@@ -544,8 +609,7 @@ export class Scene {
     nose.position.set(0, 1.45, 0.42);
     root.add(nose);
 
-    this.scene.add(root);
-    return { root, petal: petalMat, streak: null, baseColor: hex };
+    return this.wrapPlayer(root, petalMat, null, hex);
   }
 
   /**
@@ -558,7 +622,7 @@ export class Scene {
     this.effects.syncProjectiles(state);
     this.shakeOffset = this.effects.update(dt);
 
-    this.syncPlayers(state, selfId);
+    this.syncPlayers(state, selfId, dt);
     this.syncInstances(this.bulbInstances, state.bulbs, (b) => {
       this._dummy.position.set(b.x, 0, b.z);
       this._dummy.rotation.set(0, 0, 0);
@@ -576,7 +640,57 @@ export class Scene {
     this.syncCamera(state, selfId, dt);
   }
 
-  syncPlayers(state, selfId) {
+  /**
+   * 角色動畫的觸發：模擬核心每個 tick 產生的事件（main.js 每 tick 呼叫一次，
+   * 一幀跑多個 tick 時也不會漏掉）。
+   */
+  onEvents(state) {
+    const anim = (id) => this.playerMeshes.get(id)?.anim;
+    for (const e of state.events) {
+      switch (e.type) {
+        case 'attack': {
+          const a = anim(e.playerId);
+          if (a) a.attackT = ANIM.attack;
+          break;
+        }
+        case 'shoot': {
+          const a = anim(e.playerId);
+          if (a) a.shootT = ANIM.shoot;
+          break;
+        }
+        case 'spin': {
+          const a = anim(e.playerId);
+          if (a) a.spinT = ANIM.spin;
+          break;
+        }
+        case 'hit': {
+          const a = anim(e.targetId);
+          if (a) a.hitT = ANIM.hit;
+          break;
+        }
+        case 'kill': {
+          const a = anim(e.targetId);
+          if (a) {
+            a.fallT = ANIM.fall;
+            a.hitT = ANIM.hit;
+          }
+          break;
+        }
+        case 'respawn': {
+          const a = anim(e.playerId);
+          if (a) {
+            a.popT = ANIM.pop;
+            a.fallT = 0;
+            a.rx = undefined; // 直接跳到重生點，不要從倒下的地方滑過去
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  syncPlayers(state, selfId, dt = 0) {
+    const now = performance.now() / 1000;
     for (const p of state.players) {
       let entry = this.playerMeshes.get(p.id);
       if (!entry) {
@@ -584,15 +698,49 @@ export class Scene {
         entry.hp = this.createHpBar();
         this.playerMeshes.set(p.id, entry);
       }
+      const a = entry.anim;
+      for (const k of ['attackT', 'shootT', 'spinT', 'hitT', 'fallT', 'popT']) {
+        a[k] = Math.max(0, a[k] - dt);
+      }
+
+      /*
+       * 平滑位置：模擬每秒只更新 20 次，畫面 60 fps 直接照抄會一頓一頓的。
+       * 用指數追趕把位置補平（約 40 毫秒的延遲，玩起來感覺不到）；
+       * 一次跳太遠（重生、傳送）就直接跳過去。
+       */
+      if (p.alive) {
+        if (a.rx === undefined || Math.hypot(p.x - a.rx, p.z - a.rz) > 3) {
+          a.rx = p.x;
+          a.rz = p.z;
+          a.yaw = Math.atan2(p.ax, p.az);
+        } else {
+          const k = 1 - Math.exp(-dt * 22);
+          a.rx += (p.x - a.rx) * k;
+          a.rz += (p.z - a.rz) * k;
+        }
+        // 移動速度（走路動畫用）
+        const v = dt > 0 ? Math.hypot(a.rx - a.px, a.rz - a.pz) / dt : 0;
+        a.speed += (Math.min(v, 12) - a.speed) * Math.min(1, dt * 10);
+        a.px = a.rx;
+        a.pz = a.rz;
+        // 平滑轉向（走最短的角度）
+        const want = Math.atan2(p.ax, p.az);
+        let diff = want - a.yaw;
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+        a.yaw += diff * (1 - Math.exp(-dt * 20));
+      }
 
       this.syncHpBar(entry, p, p.id === selfId);
-      entry.root.visible = p.alive;
-      if (!p.alive) continue;
+      const falling = !p.alive && a.fallT > 0;
+      entry.root.visible = p.alive || falling;
+      if (!entry.root.visible) continue;
 
       const r = currentRadius(p);
-      entry.root.position.set(p.x, 0, p.z);
+      entry.root.position.set(a.rx, 0, a.rz);
       entry.root.scale.setScalar(r / BASE_RADIUS);
-      entry.root.rotation.y = Math.atan2(p.ax, p.az);
+      entry.root.rotation.y = a.yaw;
+
+      this.animateBody(entry, a, now, falling, dt);
 
       // 斑駁花紋：白、黃品種不顯症狀（隱性帶原），所以這裡會是 false
       const sick = showsSymptoms(state, p);
@@ -603,14 +751,93 @@ export class Scene {
         entry.petal.color.setHex(sick ? STREAK_COLOR : entry.baseColor);
       }
 
-      // 答題中與無敵狀態：花朵半透明
+      // 被打：花瓣閃紅
+      const flash = a.hitT / ANIM.hit;
+      for (const mat of [entry.petal, entry.streak]) {
+        if (!mat || !mat.emissive) continue;
+        mat.emissive.setHex(0xff3b3b);
+        mat.emissiveIntensity = flash * 0.85;
+      }
+
+      // 答題中與無敵狀態：花朵半透明；倒下的最後一段淡出
       const shielded = !!p.quiz || state.tick < p.invulnUntil;
+      const fade = falling ? Math.min(1, (a.fallT / ANIM.fall) * 2.5) : 1;
       for (const mat of [entry.petal, entry.streak]) {
         if (!mat) continue;
-        mat.transparent = shielded;
-        mat.opacity = shielded ? 0.45 : 1;
+        const op = (shielded ? 0.45 : 1) * fade;
+        mat.transparent = op < 1;
+        mat.opacity = op;
       }
     }
+  }
+
+  /** 內層 body 的動畫：走路彈跳、揮擊前傾、旋風、被打壓扁、倒下、重生彈出 */
+  animateBody(entry, a, now, falling, dt) {
+    const body = entry.body;
+    const moving = a.speed > 0.6;
+    if (moving) a.phase += dt * (7 + a.speed * 1.2);
+
+    let y = 0;
+    let lean = 0;
+    let sway = 0;
+    let spin = 0;
+    let sx = 1;
+    let sy = 1;
+
+    if (moving) {
+      // 走路：一蹦一蹦，左右搖擺，身體微微前傾
+      y = Math.abs(Math.sin(a.phase)) * 0.16;
+      sway = Math.sin(a.phase) * 0.1;
+      lean = 0.12 * Math.min(1, a.speed / 7);
+    } else {
+      // 站著：慢慢呼吸
+      sy = 1 + Math.sin(now * 2.4 + a.seed) * 0.025;
+    }
+
+    // 揮擊：往前點頭一下
+    if (a.attackT > 0) {
+      const u = 1 - a.attackT / ANIM.attack;
+      lean += Math.sin(u * Math.PI) * 0.55;
+    }
+    // 花粉：往後縮一下（後座力）
+    if (a.shootT > 0) {
+      const u = 1 - a.shootT / ANIM.shoot;
+      lean -= Math.sin(u * Math.PI) * 0.25;
+    }
+    // 旋風：轉一整圈，先快後慢
+    if (a.spinT > 0) {
+      const u = 1 - a.spinT / ANIM.spin;
+      spin = (1 - (1 - u) * (1 - u)) * Math.PI * 2;
+      y += Math.sin(u * Math.PI) * 0.25;
+    }
+    // 被打：壓扁再彈回，往後仰
+    if (a.hitT > 0) {
+      const h = a.hitT / ANIM.hit;
+      sy *= 1 - 0.16 * h;
+      sx *= 1 + 0.1 * h;
+      lean -= 0.22 * h;
+    }
+    // 被擊倒：往後倒，最後縮小
+    let s = 1;
+    if (falling) {
+      const u = 1 - a.fallT / ANIM.fall;
+      const tip = Math.min(1, u / 0.45);
+      lean = -(1 - (1 - tip) * (1 - tip)) * 1.45;
+      sway = 0;
+      spin = 0;
+      y = 0;
+      if (u > 0.6) s = 1 - (u - 0.6) / 0.4;
+    }
+    // 重生：從地上彈出來（略微超過再回到原大小）
+    if (a.popT > 0) {
+      const u = 1 - a.popT / ANIM.pop;
+      const c = 1.7;
+      s *= 1 + (c + 1) * Math.pow(u - 1, 3) + c * Math.pow(u - 1, 2);
+    }
+
+    body.position.y = y;
+    body.rotation.set(lean, spin, sway);
+    body.scale.set(sx * s, sy * s, sx * s);
   }
 
   /**
@@ -680,6 +907,13 @@ export class Scene {
 
     this.camera.position.set(sx, this.camHeight, sz + this.camBack);
     this.camera.lookAt(sx, 1.0, sz);
+
+    // 陰影範圍跟著鏡頭走；對齊到陰影貼圖的像素格，移動時陰影邊緣才不會閃爍
+    const texel = (SHADOW.half * 2) / this.keyLight.shadow.mapSize.x;
+    const lx = Math.round(this.camTarget.x / texel) * texel;
+    const lz = Math.round(this.camTarget.z / texel) * texel;
+    this.keyLight.position.set(lx + 18, 34, lz + 12);
+    this.keyLight.target.position.set(lx, 0, lz);
   }
 
   /**
@@ -770,5 +1004,25 @@ function mulberry(seed) {
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** 每個角色自己的動畫狀態 */
+function newAnim() {
+  return {
+    rx: undefined,
+    rz: undefined,
+    px: 0,
+    pz: 0,
+    yaw: 0,
+    speed: 0,
+    phase: 0,
+    seed: Math.random() * 6.28,
+    attackT: 0,
+    shootT: 0,
+    spinT: 0,
+    hitT: 0,
+    fallT: 0,
+    popT: 0,
   };
 }
