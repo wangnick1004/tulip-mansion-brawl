@@ -1377,27 +1377,45 @@ body:not(.touch) #intro .touch-only {
 #timer.hidden {
   display: none;
 }
+/*
+ * 聊天按鈕放在訊息下面（左上角），不放在頂列：
+ * 頂列在手機上已經很擠，左半邊下方又是移動搖桿的區域，放這裡兩邊都不擋。
+ * 淡出的訊息不佔位置，按鈕會跟著往上縮。
+ */
+#chat-dock {
+  position: fixed;
+  left: calc(12px + env(safe-area-inset-left));
+  top: 64px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  pointer-events: none;
+}
 #chat-btn {
   pointer-events: auto;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
+  padding: 5px 12px;
+  border-radius: 999px;
   border: 1px solid var(--line);
-  background: rgba(210, 74, 120, 0.12);
-  font-size: 14px;
-  line-height: 1;
-  padding: 0;
+  background: rgba(255, 251, 246, 0.9);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
   cursor: pointer;
+  box-shadow: 0 2px 8px rgba(80, 40, 30, 0.12);
+}
+body.chatting #chat-btn {
+  background: var(--accent);
+  color: #fff;
 }
 body:not(.online) #chat-btn {
   opacity: 0.4;
 }
 
 #chat-log {
-  position: fixed;
-  left: calc(12px + env(safe-area-inset-left));
-  top: 64px;
-  z-index: 5;
   max-width: min(360px, 46vw);
   display: flex;
   flex-direction: column;
@@ -1412,8 +1430,7 @@ body:not(.online) #chat-btn {
   font-size: 13px;
   line-height: 1.35;
   word-break: break-word;
-  opacity: 0;
-  transition: opacity 0.6s;
+  display: none;
 }
 #chat-log .msg b {
   color: var(--accent);
@@ -1425,7 +1442,12 @@ body:not(.online) #chat-btn {
 }
 #chat-log .msg.fresh,
 body.chatting #chat-log .msg {
-  opacity: 1;
+  display: block;
+  animation: chat-in 0.25s ease-out;
+}
+@keyframes chat-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
 }
 
 #chat-box {
@@ -1552,8 +1574,10 @@ body.chatting #chat-log .msg {
   #invite {
     padding: 5px 12px;
   }
-  #chat-log {
+  #chat-dock {
     top: 52px;
+  }
+  #chat-log {
     max-width: 40vw;
   }
   #chat-log .msg {

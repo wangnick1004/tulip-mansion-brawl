@@ -76,6 +76,8 @@ export class NetClient {
         this.o.onWelcome?.(m);
       } else if (m.t === 'chat') {
         this.o.onChat?.(m);
+      } else if (m.t === 'chatclear') {
+        this.o.onChatClear?.(m);
       } else if (m.t === 'full') {
         this.closedByUs = true;
         this.o.onStatus?.('full');

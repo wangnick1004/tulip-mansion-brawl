@@ -17,7 +17,7 @@ import { TICK_RATE } from '../../src/sim/constants.js';
 import {
   encodeShared,
   encodePrivate,
-  mergeCommand,
+  CommandBuffer,
   cleanName,
   cleanText,
   CHAT_MAX,
@@ -28,6 +28,8 @@ import questionBank from '../../data/questions.json';
 const ALLOWED_ORIGINS = [/^https:\/\/wangnick1004\.github\.io$/, /^http:\/\/localhost(:\d+)?$/, /^http:\/\/127\.0\.0\.1(:\d+)?$/];
 
 const CHAT_HISTORY = 30;
+/** 聊天室每兩小時清空一次（第十一輪回饋） */
+const CHAT_CLEAR_MS = 2 * 60 * 60 * 1000;
 /** 每個人兩則聊天之間至少隔多久（毫秒） */
 const CHAT_GAP_MS = 1000;
 
@@ -58,6 +60,7 @@ export class Room extends DurableObject {
     /** WebSocket -> { id, name, lastChat } */
     this.clients = new Map();
     this.chat = [];
+    this.chatClearedAt = Date.now();
     this.timer = null;
     this.nextId = 1;
     this.lastBulbKey = '';
@@ -73,7 +76,7 @@ export class Room extends DurableObject {
   }
 
   onOpen(ws) {
-    this.clients.set(ws, { id: null, name: null, lastChat: 0 });
+    this.clients.set(ws, { id: null, name: null, lastChat: 0, cmds: new CommandBuffer() });
     ws.addEventListener('message', (ev) => this.onMessage(ws, ev.data));
     ws.addEventListener('close', () => this.onClose(ws));
     ws.addEventListener('error', () => this.onClose(ws));
@@ -112,7 +115,8 @@ export class Room extends DurableObject {
       c.id = id;
       c.name = name;
       this.lastBulbKey = ''; // 新來的人需要完整的球根清單
-      send(ws, { t: 'welcome', you: id, chat: this.chat });
+      this.maybeClearChat();
+      send(ws, { t: 'welcome', you: id, chat: this.chat, clearAt: this.chatClearedAt + CHAT_CLEAR_MS });
       this.system(`${name} 加入了花園`);
       this.start();
       return;
@@ -120,8 +124,7 @@ export class Room extends DurableObject {
     if (!c.id) return;
 
     if (msg.t === 'cmd' && msg.c && typeof msg.c === 'object') {
-      const prev = this.match.humanCommands.get(c.id);
-      this.match.setCommand(c.id, mergeCommand(prev, msg.c));
+      c.cmds.receive(msg.c);
       return;
     }
 
@@ -155,6 +158,15 @@ export class Room extends DurableObject {
       this.system(`${c.name} 離開了`);
     }
     if (![...this.clients.values()].some((x) => x.id)) this.stop();
+  }
+
+  /** 時間到就清空聊天紀錄，並通知所有人把畫面上的訊息也清掉 */
+  maybeClearChat() {
+    const now = Date.now();
+    if (now - this.chatClearedAt < CHAT_CLEAR_MS) return;
+    this.chatClearedAt = now;
+    this.chat = [];
+    this.broadcast(JSON.stringify({ t: 'chatclear', clearAt: now + CHAT_CLEAR_MS }));
   }
 
   system(text) {
@@ -193,7 +205,11 @@ export class Room extends DurableObject {
 
   tick() {
     if (!this.match) return;
+    for (const c of this.clients.values()) {
+      if (c.id) this.match.setCommand(c.id, c.cmds.take());
+    }
     const state = this.match.tick();
+    this.maybeClearChat();
     const events = state.events;
 
     const bulbKey = `${state.bulbs.length}:${state.nextBulbId}`;

@@ -183,21 +183,57 @@ export function cleanName(name) {
   return cleanText(name, NAME_MAX);
 }
 
-/** 指令的一次性按鍵：在伺服器兩個 tick 之間收到多份指令時要合併，不能被後面的覆蓋掉 */
-export function mergeCommand(prev, next) {
-  return {
-    mx: num(next.mx),
-    mz: num(next.mz),
-    ax: num(next.ax, 0),
-    az: num(next.az, 1),
-    attack: !!(prev?.attack || next.attack),
-    spin: !!(prev?.spin || next.spin),
-    shoot: !!(prev?.shoot || next.shoot),
-    interact: !!(prev?.interact || next.interact),
-    use: typeof next.use === 'string' ? next.use.slice(0, 32) : (prev?.use ?? null),
-    answer: Number.isInteger(next.answer) ? next.answer : (prev?.answer ?? null),
-    pick: Number.isInteger(next.pick) ? next.pick : (prev?.pick ?? null),
-  };
+/**
+ * 伺服器上每位玩家的指令緩衝。
+ *
+ * 瀏覽器只在指令改變時才送，所以伺服器要分清楚兩種按鍵：
+ *  - 按住型（揮擊、花粉）：照最後收到的狀態，放開了就停。
+ *    兩個 tick 之間「按下又放開」也要算一次，不然快速點擊會被吞掉。
+ *  - 點一下型（旋風、答題、技能、作答、選卡）：只用一次，用完就清掉。
+ *
+ * 先前把所有按鍵都當成「收到過就一直成立」，旋風和花粉在線上會自己一直放（第十一輪修正）。
+ */
+export class CommandBuffer {
+  constructor() {
+    this.latest = { mx: 0, mz: 0, ax: 0, az: 1, attack: false, shoot: false };
+    this.tapAttack = false;
+    this.tapShoot = false;
+    this.once = { spin: false, interact: false, use: null, answer: null, pick: null };
+  }
+
+  /** 收到瀏覽器送來的一份指令 */
+  receive(c) {
+    if (!c || typeof c !== 'object') return;
+    this.latest = {
+      mx: num(c.mx),
+      mz: num(c.mz),
+      ax: num(c.ax, 0),
+      az: num(c.az, 1),
+      attack: !!c.attack,
+      shoot: !!c.shoot,
+    };
+    if (c.attack) this.tapAttack = true;
+    if (c.shoot) this.tapShoot = true;
+    if (c.spin) this.once.spin = true;
+    if (c.interact) this.once.interact = true;
+    if (typeof c.use === 'string') this.once.use = c.use.slice(0, 32);
+    if (Number.isInteger(c.answer)) this.once.answer = c.answer;
+    if (Number.isInteger(c.pick)) this.once.pick = c.pick;
+  }
+
+  /** 每個 tick 取一次：給模擬核心的指令，並清掉已經用掉的點擊 */
+  take() {
+    const cmd = {
+      ...this.latest,
+      attack: this.latest.attack || this.tapAttack,
+      shoot: this.latest.shoot || this.tapShoot,
+      ...this.once,
+    };
+    this.tapAttack = false;
+    this.tapShoot = false;
+    this.once = { spin: false, interact: false, use: null, answer: null, pick: null };
+    return cmd;
+  }
 }
 
 function num(v, fallback = 0) {

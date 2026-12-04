@@ -33,12 +33,14 @@
         <div id="status"></div>
         <button id="sound" aria-label="音效">🔊</button>
         <button id="music" aria-label="音樂">🎵</button>
-        <button id="chat-btn" aria-label="聊天">💬</button>
         <button id="help" aria-label="遊戲說明">?</button>
       </div>
 
       <!-- 聊天：最近幾則訊息浮在左邊，幾秒後淡出 -->
-      <div id="chat-log" aria-live="polite"></div>
+      <div id="chat-dock">
+        <div id="chat-log" aria-live="polite"></div>
+        <button id="chat-btn" aria-label="聊天">💬 聊天</button>
+      </div>
       <form id="chat-box" class="hidden" autocomplete="off">
         <div id="chat-quick">
           <button type="button">加油！</button>

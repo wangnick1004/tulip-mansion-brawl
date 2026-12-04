@@ -10,7 +10,7 @@ import {
   encodePrivate,
   applySnapshot,
   createClientState,
-  mergeCommand,
+  CommandBuffer,
   cleanName,
   cleanText,
 } from '../src/net/protocol.js';
@@ -120,14 +120,44 @@ test('房間滿了就加不進去', () => {
   assert.equal(m.addHuman('extra', 'X'), null);
 });
 
-test('兩個 tick 之間收到多份指令，一次性按鍵不會被覆蓋', () => {
-  let c = mergeCommand(null, { mx: 1, mz: 0, attack: true });
-  c = mergeCommand(c, { mx: 0.5, mz: 0.5, attack: false, answer: 2 });
-  c = mergeCommand(c, { mx: 0, mz: 1 });
-  assert.equal(c.attack, true);
+test('旋風與花粉不會自己一直放（線上指令緩衝）', () => {
+  const b = new CommandBuffer();
+  // 點一下旋風、按住花粉：瀏覽器各送一次
+  b.receive({ mx: 0, mz: 0, spin: true, shoot: true });
+  let c = b.take();
+  assert.equal(c.spin, true);
+  assert.equal(c.shoot, true);
+  // 之後沒有新指令：旋風只放一次；花粉還按著就繼續
+  c = b.take();
+  assert.equal(c.spin, false, '旋風只能放一次');
+  assert.equal(c.shoot, true, '花粉還按著');
+  // 放開花粉
+  b.receive({ mx: 0, mz: 0 });
+  assert.equal(b.take().shoot, false, '放開就停');
+  assert.equal(b.take().shoot, false);
+});
+
+test('兩個 tick 之間按下又放開，仍然算一次', () => {
+  const b = new CommandBuffer();
+  b.receive({ attack: true });
+  b.receive({ attack: false });
+  assert.equal(b.take().attack, true);
+  assert.equal(b.take().attack, false);
+});
+
+test('答題、選卡、技能只用一次；移動量夾在 -1..1', () => {
+  const b = new CommandBuffer();
+  b.receive({ mx: 99, mz: 0, answer: 2, use: 'aphid_net', interact: true });
+  const c = b.take();
+  assert.equal(c.mx, 1);
   assert.equal(c.answer, 2);
-  assert.equal(c.mz, 1);
-  assert.equal(mergeCommand(null, { mx: 99 }).mx, 1, '移動量要夾在 -1..1');
+  assert.equal(c.use, 'aphid_net');
+  assert.equal(c.interact, true);
+  const d = b.take();
+  assert.equal(d.answer, null);
+  assert.equal(d.use, null);
+  assert.equal(d.interact, false);
+  assert.equal(d.mx, 1, '移動照最後的狀態繼續');
 });
 
 test('名字與聊天會清掉控制字元並限制長度', () => {

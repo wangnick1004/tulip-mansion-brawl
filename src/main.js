@@ -258,6 +258,10 @@ function goOnline() {
       hud.reset();
     },
     onChat: (entry) => addChat(entry, true),
+    onChatClear: () => {
+      chatLog.innerHTML = '';
+      addChat({ id: null, text: '聊天室已清空（每兩小時清一次）' }, true);
+    },
     onStatus: (st) => {
       const text = {
         connecting: '連線中…',
@@ -331,7 +335,9 @@ function addChat(entry, fresh) {
     row.textContent = entry.text;
   }
   chatLog.append(row);
-  while (chatLog.children.length > 6) chatLog.firstChild.remove();
+  // 手機畫面矮，最多同時顯示四則，不要一路長到搖桿區
+  const keep = innerHeight < 500 ? 4 : 6;
+  while (chatLog.children.length > keep) chatLog.firstChild.remove();
   // 幾秒後淡出，不擋畫面；打開聊天框時全部顯示
   if (fresh) {
     row.classList.add('fresh');
