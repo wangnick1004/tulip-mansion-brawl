@@ -15,7 +15,7 @@ import {
   shotAim,
 } from '../sim/simulation.js';
 import { CARDS_BY_ID, describeCard } from '../sim/cards.js';
-import { TICK_RATE, QUIZ, SPIN, POLLEN, MATCH_SECONDS, PLAYER } from '../sim/constants.js';
+import { TICK_RATE, QUIZ, SPIN, POLLEN, PLAYER, CATCHUP } from '../sim/constants.js';
 import { hasTargetInArc } from './effects.js';
 
 const $ = (id) => document.getElementById(id);
@@ -73,8 +73,9 @@ export class Hud {
       this.hideExplain();
     });
 
-    // 鍵盤也能答題與選卡（1–4）
+    // 鍵盤也能答題與選卡（1–4）；在輸入框打字時不算
     addEventListener('keydown', (e) => {
+      if (isTyping(e)) return;
       const n = Number(e.key);
       if (!Number.isInteger(n) || n < 1 || n > 4) return;
       if (!$('quiz').classList.contains('hidden')) this.h.onAnswer(n - 1);
@@ -86,9 +87,12 @@ export class Hud {
     const self = state.players.find((p) => p.id === selfId);
     if (!self) return;
 
-    // 計時
-    const s = secondsLeft(state);
-    $('timer').textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    // 計時：無盡模式沒有時間限制，不顯示倒數
+    $('timer').classList.toggle('hidden', !!state.endless);
+    if (!state.endless) {
+      const s = secondsLeft(state);
+      $('timer').textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    }
 
     // 自己的球根
     $('bulbs').textContent = self.bulbs;
@@ -245,6 +249,41 @@ export class Hud {
    * 自己就是第一名、或大家都還沒有球根時不顯示。
    * @param {(p: object) => {x: number, y: number, behind: boolean}} project 世界 → 畫面
    */
+  /**
+   * 每個角色頭上的名字。第一名（懸賞對象）前面加 👑，自己用強調色。
+   * @param {(p: object) => {x: number, y: number, behind: boolean}} project
+   */
+  updateNames(state, selfId, project) {
+    const layer = $('names');
+    if (!this.nameEls) this.nameEls = [];
+    while (this.nameEls.length < state.players.length) {
+      const el = document.createElement('div');
+      el.className = 'pname';
+      layer.appendChild(el);
+      this.nameEls.push(el);
+    }
+    const W = innerWidth;
+    const H = innerHeight;
+    this.nameEls.forEach((el, i) => {
+      const p = state.players[i];
+      if (!p || !p.alive) {
+        el.style.display = 'none';
+        return;
+      }
+      const pos = project(p);
+      if (pos.behind || pos.x < -40 || pos.x > W + 40 || pos.y < -20 || pos.y > H + 20) {
+        el.style.display = 'none';
+        return;
+      }
+      const label = `${p.id === state.bountyId ? '👑 ' : ''}${p.id === selfId ? '你' : p.name}`;
+      if (el.textContent !== label) el.textContent = label;
+      const cls = `pname${p.id === selfId ? ' self' : ''}${p.isBot ? ' bot' : ''}`;
+      if (el.className !== cls) el.className = cls;
+      el.style.display = 'block';
+      el.style.transform = `translate(${pos.x.toFixed(1)}px, ${(pos.y + 6).toFixed(1)}px) translate(-50%, -100%)`;
+    });
+  }
+
   updateLeader(state, selfId, project) {
     const el = $('leader-mark');
     const top = leaderboard(state)[0];
@@ -547,7 +586,7 @@ export { QUIZ };
 export function renderIntro() {
   const sec = (t) => Math.round(t / TICK_RATE);
   $('intro-lead').textContent =
-    `你是一朵鬱金香。${MATCH_SECONDS / 60} 分鐘內，身上球根最多的人獲勝。`;
+    '你是一朵鬱金香。打開網址就和線上的人一起玩，隨時加入、沒有時間限制——比誰的球根最多。';
 
   const items = [
     {
@@ -578,6 +617,13 @@ export function renderIntro() {
       body: '被蚜蟲碰到會感染病毒：攻擊變弱、花瓣出現條紋。' +
         '白色和黃色的花被感染也看不出來——這就是 TBV 難防的原因。',
     },
+    {
+      icon: 'grow',
+      title: '第一名有懸賞',
+      body:
+        `球根最多的人頭上有 👑，擊倒他可以直接拿走他 ${Math.round(CATCHUP.bountyBonusRatio * 100)}% 的球根。` +
+        `超過 ${CATCHUP.wiltAbove} 顆會慢慢凋謝、掉在腳邊——沒有人能一直稱霸。`,
+    },
   ];
   $('intro-body').innerHTML = items
     .map((it) => `<div class="intro-card"><i class="ico ${it.icon}"></i>` +
@@ -589,6 +635,12 @@ export function renderIntro() {
   $('intro-desk').innerHTML =
     '<b>WASD</b> 移動 · <b>滑鼠</b>瞄準 · <b>左鍵</b>揮擊 · <b>右鍵</b>花粉彈 · <b>Q</b> 旋風 · ' +
     '<b>E</b> 答題 · <b>1/2/3</b> 技能';
+}
+
+/** 使用者正在輸入框打字（名字、聊天），遊戲按鍵不該反應 */
+export function isTyping(e) {
+  const t = e.target;
+  return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
 }
 
 /** 掉落比例的白話說法 */

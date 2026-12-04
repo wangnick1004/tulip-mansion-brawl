@@ -22,6 +22,8 @@ import {
   TULIP_COLORS,
   SPIN,
   POLLEN,
+  CATCHUP,
+  MAX_MISTAKES,
 } from './constants.js';
 import {
   ARENA,
@@ -73,17 +75,18 @@ export function emptyCommand() {
  * @param {number} cfg.seed 亂數種子
  * @param {Array<{id: string, name: string, isBot: boolean}>} cfg.participants
  * @param {Array<object>} cfg.questions 題庫（data/questions.json 的 questions 陣列）
+ * @param {boolean} [cfg.endless] 無盡模式：沒有時間限制，隨時可以加入
  */
-export function createState({ seed = 1, participants = [], questions = [] }) {
+export function createState({ seed = 1, participants = [], questions = [], endless = false }) {
   const rng = new Rng(seed);
-
-  const basicIds = questions.filter((q) => q.difficulty === 'basic').map((q) => q.id);
-  const advancedIds = questions.filter((q) => q.difficulty === 'advanced').map((q) => q.id);
 
   const state = {
     tick: 0,
     seed,
     rng,
+    endless,
+    /** 目前的懸賞對象（第一名），沒有就是 null */
+    bountyId: null,
     status: 'running',
     questions: new Map(questions.map((q) => [q.id, q])),
     players: [],
@@ -111,66 +114,7 @@ export function createState({ seed = 1, participants = [], questions = [] }) {
   };
 
   participants.forEach((p, i) => {
-    const spawn = SPAWN_POINTS[i % SPAWN_POINTS.length];
-    state.players.push({
-      id: p.id,
-      name: p.name,
-      isBot: !!p.isBot,
-      color: TULIP_COLORS[i % TULIP_COLORS.length],
-      index: i,
-
-      x: spawn[0],
-      z: spawn[1],
-      ax: 0,
-      az: 1,
-
-      hp: PLAYER.baseMaxHp,
-      maxHp: PLAYER.baseMaxHp,
-      bulbs: 0,
-      alive: true,
-      respawnAt: 0,
-
-      /** cardId -> 層數 */
-      cards: {},
-      loadout: computeLoadout({}),
-
-      attackReadyAt: 0,
-      spinReadyAt: 0,
-      shotReadyAt: 0,
-      /** cardId -> 可再次使用的 tick */
-      activeReadyAt: {},
-      /** cardId -> 效果結束的 tick */
-      activeUntil: {},
-
-      speedBoostUntil: 0,
-      invulnUntil: PLAYER.spawnProtectTicks,
-      infectedUntil: 0,
-
-      /** 答題狀態，null 表示沒在答題 */
-      quiz: null,
-
-      /** 題目佇列，整局不重複 */
-      queue: {
-        basic: rng.shuffle(basicIds),
-        advanced: rng.shuffle(advancedIds),
-        basicAt: 0,
-        advancedAt: 0,
-      },
-
-      stats: {
-        kills: 0,
-        deaths: 0,
-        bulbsCollected: 0,
-        bulbsFromQuiz: 0,
-        answered: 0,
-        correct: 0,
-        wrong: 0,
-        damageDealt: 0,
-      },
-
-      /** 電腦玩家的內部狀態，真人不使用 */
-      bot: null,
-    });
+    state.players.push(makePlayer(state, p, i));
   });
 
   // 初始球根
@@ -195,6 +139,102 @@ export function createState({ seed = 1, participants = [], questions = [] }) {
   return state;
 }
 
+/**
+ * 建立一個全新的角色（開局，或線上房間有人加入、離開時換人）。
+ * @param {{id: string, name: string, isBot?: boolean}} p
+ * @param {number} i 第幾個位置：決定花色與出生點
+ */
+export function makePlayer(state, p, i) {
+  const spawn = SPAWN_POINTS[i % SPAWN_POINTS.length];
+  const questions = [...state.questions.values()];
+  const basicIds = questions.filter((q) => q.difficulty === 'basic').map((q) => q.id);
+  const advancedIds = questions.filter((q) => q.difficulty === 'advanced').map((q) => q.id);
+  const rng = state.rng;
+  return {
+    id: p.id,
+    name: p.name,
+    isBot: !!p.isBot,
+    color: TULIP_COLORS[i % TULIP_COLORS.length],
+    index: i,
+
+    x: spawn[0],
+    z: spawn[1],
+    ax: 0,
+    az: 1,
+
+    hp: PLAYER.baseMaxHp,
+    maxHp: PLAYER.baseMaxHp,
+    bulbs: 0,
+    alive: true,
+    respawnAt: 0,
+
+    /** cardId -> 層數 */
+    cards: {},
+    loadout: computeLoadout({}),
+
+    attackReadyAt: 0,
+    spinReadyAt: 0,
+    shotReadyAt: 0,
+    /** cardId -> 可再次使用的 tick */
+    activeReadyAt: {},
+    /** cardId -> 效果結束的 tick */
+    activeUntil: {},
+
+    speedBoostUntil: 0,
+    invulnUntil: PLAYER.spawnProtectTicks,
+    infectedUntil: 0,
+
+    /** 答題狀態，null 表示沒在答題 */
+    quiz: null,
+
+    /** 題目佇列，整局不重複 */
+    queue: {
+      basic: rng.shuffle(basicIds),
+      advanced: rng.shuffle(advancedIds),
+      basicAt: 0,
+      advancedAt: 0,
+    },
+
+    stats: {
+      kills: 0,
+      deaths: 0,
+      bulbsCollected: 0,
+      bulbsFromQuiz: 0,
+      answered: 0,
+      correct: 0,
+      wrong: 0,
+      damageDealt: 0,
+    },
+
+    /** 電腦玩家的內部狀態，真人不使用 */
+    bot: null,
+  };
+}
+
+/**
+ * 把某個位置換成另一個人（線上房間：真人加入時頂替電腦，離開時換回電腦）。
+ * 原本身上的球根掉在原地，別人撿得到；新的人從頭開始。
+ */
+export function replacePlayer(state, slotIndex, who) {
+  const old = state.players[slotIndex];
+  if (old?.alive && old.bulbs > 0) {
+    for (let i = 0; i < Math.min(old.bulbs, 30); i++) {
+      const a = state.rng.range(0, Math.PI * 2);
+      const r = state.rng.range(0.4, BULB.scatterRadius);
+      spawnBulb(state, old.x + Math.cos(a) * r, old.z + Math.sin(a) * r, BULB.pickupDelayTicks);
+    }
+  }
+  if (old?.quiz) {
+    const st = state.stations[old.quiz.stationId];
+    if (st) st.occupiedBy = null;
+  }
+  const p = makePlayer(state, who, old ? old.index : slotIndex);
+  p.invulnUntil = state.tick + PLAYER.spawnProtectTicks;
+  state.players[slotIndex] = p;
+  state.events.push({ type: 'join', playerId: p.id, name: p.name, isBot: p.isBot });
+  return p;
+}
+
 /* ───────────────────────── 主迴圈 ───────────────────────── */
 
 /**
@@ -217,8 +257,9 @@ export function step(state, commands) {
   stepProjectiles(state);
   stepBulbSpawning(state);
   stepAphids(state);
+  updateBounty(state);
 
-  if (state.tick >= MATCH_TICKS) {
+  if (!state.endless && state.tick >= MATCH_TICKS) {
     state.status = 'ended';
     state.events.push({ type: 'match_end' });
   }
@@ -232,6 +273,12 @@ function stepPlayer(state, p, cmd) {
     if (state.tick >= p.respawnAt) respawn(state, p);
     return;
   }
+
+  // 鱗莖養分：每秒回血
+  if (p.loadout.regenPerSec > 0 && p.hp < p.maxHp) {
+    p.hp = Math.min(p.maxHp, p.hp + p.loadout.regenPerSec * DT);
+  }
+  stepWilt(state, p);
 
   // 答題中：無敵、不能移動、只處理答題與選卡
   if (p.quiz) {
@@ -314,6 +361,10 @@ function stepActives(state, p, cmd) {
 
   p.activeReadyAt[card.id] = state.tick + entry.cooldownTicks;
   p.activeUntil[card.id] = state.tick + entry.durationTicks;
+
+  // RT-qPCR 檢測：立刻回血、清除感染
+  if (card.healRatio) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * card.healRatio);
+  if (card.curesInfection) p.infectedUntil = 0;
 
   state.events.push({ type: 'active', playerId: p.id, cardId: card.id, x: p.x, z: p.z });
 }
@@ -578,10 +629,19 @@ function applyDamage(state, attacker, target, base) {
   if (state.tick < netUntil) {
     dmg *= 1 - CARDS_BY_ID.get('aphid_net').damageReduction;
   }
+  // 健康種球：被動減傷
+  dmg *= target.loadout.damageTakenMult;
+  // 懸賞：第一名比較容易被打倒
+  if (target.id === state.bountyId) dmg *= CATCHUP.bountyDamageTakenMult;
 
-  dmg = Math.round(dmg);
+  dmg = Math.max(1, Math.round(dmg));
   target.hp -= dmg;
   attacker.stats.damageDealt += dmg;
+
+  // 多蛋白複製：吸血
+  if (attacker.loadout.lifesteal > 0 && attacker.alive) {
+    attacker.hp = Math.min(attacker.maxHp, attacker.hp + dmg * attacker.loadout.lifesteal);
+  }
 
   // 碎色之花：命中時把感染傳給對手
   if (attacker.loadout.transmitsInfection && INFECTION.enabled) {
@@ -606,6 +666,18 @@ function kill(state, attacker, target) {
   target.respawnAt = state.tick + PLAYER.respawnTicks;
   target.stats.deaths++;
   attacker.stats.kills++;
+
+  // 懸賞：擊倒第一名的人直接拿到一部分球根
+  if (target.id === state.bountyId && attacker.alive) {
+    const bonus = Math.floor(target.bulbs * CATCHUP.bountyBonusRatio);
+    if (bonus > 0) {
+      target.bulbs -= bonus;
+      attacker.bulbs += bonus;
+      refreshMaxHp(attacker);
+      state.events.push({ type: 'bounty', attackerId: attacker.id, targetId: target.id, amount: bonus, x: target.x, z: target.z });
+    }
+    state.bountyId = null;
+  }
 
   // 掉落一部分球根（PLAYER.bulbDropRatio）
   const dropped = Math.floor(target.bulbs * PLAYER.bulbDropRatio);
@@ -701,6 +773,42 @@ function spawnBulb(state, x, z, delayTicks = 0) {
   };
   state.bulbs.push(bulb);
   return bulb;
+}
+
+/** 球根改變後，血量上限跟著調整（多出來的上限直接補血，減少時血不超過上限） */
+function refreshMaxHp(p) {
+  const newMax = currentMaxHp(p);
+  if (newMax > p.maxHp) p.hp += newMax - p.maxHp;
+  p.maxHp = newMax;
+  p.hp = Math.min(p.hp, p.maxHp);
+}
+
+/** 凋謝：球根太多時，定期掉一顆在腳邊 */
+function stepWilt(state, p) {
+  if (p.bulbs <= CATCHUP.wiltAbove) return;
+  // 每個人錯開，不會全場同一個 tick 一起掉
+  if ((state.tick + p.index * 7) % CATCHUP.wiltEveryTicks !== 0) return;
+  p.bulbs--;
+  refreshMaxHp(p);
+  const a = state.rng.range(0, Math.PI * 2);
+  // 掉在撿取範圍外面一點，站著不動不會馬上撿回來
+  const r = currentRadius(p) + BULB.pickupRadius + 0.8;
+  spawnBulb(state, p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, 2 * TICK_RATE);
+  state.events.push({ type: 'wilt', playerId: p.id, x: p.x, z: p.z });
+}
+
+/** 懸賞對象：球根最多、而且至少 bountyMinBulbs 顆的那一位 */
+function updateBounty(state) {
+  let best = null;
+  for (const p of state.players) {
+    if (p.bulbs < CATCHUP.bountyMinBulbs) continue;
+    if (!best || p.bulbs > best.bulbs) best = p;
+  }
+  const id = best ? best.id : null;
+  if (id !== state.bountyId) {
+    state.bountyId = id;
+    if (id) state.events.push({ type: 'bounty_new', playerId: id });
+  }
 }
 
 function stepBulbSpawning(state) {
@@ -843,7 +951,16 @@ function nextQuestion(state, p, tier) {
     const other = key === 'advanced' ? 'basic' : 'advanced';
     const otherList = p.queue[other];
     const otherAtKey = other === 'advanced' ? 'advancedAt' : 'basicAt';
-    if (p.queue[otherAtKey] >= otherList.length) return null;
+    if (p.queue[otherAtKey] >= otherList.length) {
+      // 兩種都答完了（無盡模式玩很久）：重新洗牌再來一輪
+      p.queue.basic = state.rng.shuffle(p.queue.basic);
+      p.queue.advanced = state.rng.shuffle(p.queue.advanced);
+      p.queue.basicAt = 0;
+      p.queue.advancedAt = 0;
+      const again = p.queue[key];
+      if (again.length === 0) return null;
+      return state.questions.get(again[p.queue[atKey]++]);
+    }
     const id = otherList[p.queue[otherAtKey]++];
     return state.questions.get(id);
   }
@@ -892,6 +1009,7 @@ function stepQuiz(state, p, cmd) {
       if (quiz.choices.length === 0) closeQuiz(state, p, station, QUIZ.correctCooldownTicks);
     } else {
       p.stats.wrong++;
+      if (state.mistakes.length >= MAX_MISTAKES) state.mistakes.shift();
       state.mistakes.push({
         playerId: p.id,
         questionId: q.id,

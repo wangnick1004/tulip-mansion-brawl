@@ -1353,3 +1353,213 @@ body:not(.touch) #intro .touch-only {
   0%, 100% { opacity: 0.55; }
   50% { opacity: 1; }
 }
+
+/* ── 第十輪：線上、名字、聊天 ── */
+#net {
+  pointer-events: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  background: rgba(120, 120, 120, 0.14);
+  color: var(--ink);
+}
+#net[data-state='online'] {
+  background: rgba(76, 170, 90, 0.18);
+  color: #2f7a3a;
+}
+#net[data-state='connecting'],
+#net[data-state='reconnecting'] {
+  background: rgba(240, 170, 40, 0.2);
+  color: #8a5a00;
+}
+#timer.hidden {
+  display: none;
+}
+#chat-btn {
+  pointer-events: auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: rgba(210, 74, 120, 0.12);
+  font-size: 14px;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+}
+body:not(.online) #chat-btn {
+  opacity: 0.4;
+}
+
+#chat-log {
+  position: fixed;
+  left: calc(12px + env(safe-area-inset-left));
+  top: 64px;
+  z-index: 5;
+  max-width: min(360px, 46vw);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  pointer-events: none;
+}
+#chat-log .msg {
+  padding: 3px 9px;
+  border-radius: 10px;
+  background: rgba(255, 251, 246, 0.86);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.35;
+  word-break: break-word;
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+#chat-log .msg b {
+  color: var(--accent);
+}
+#chat-log .msg.sys {
+  background: rgba(255, 251, 246, 0.6);
+  color: #7a6a60;
+  font-size: 12px;
+}
+#chat-log .msg.fresh,
+body.chatting #chat-log .msg {
+  opacity: 1;
+}
+
+#chat-box {
+  position: fixed;
+  left: 50%;
+  top: 60px;
+  transform: translateX(-50%);
+  z-index: 30;
+  width: min(520px, 92vw);
+  padding: 8px;
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: 0 6px 24px rgba(80, 40, 30, 0.2);
+  pointer-events: auto;
+}
+#chat-box.hidden {
+  display: none;
+}
+#chat-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+#chat-quick button,
+#chat-box .row button {
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 11px;
+  font: inherit;
+  font-size: 13px;
+  background: rgba(210, 74, 120, 0.12);
+  color: var(--ink);
+  cursor: pointer;
+}
+#chat-quick #chat-close {
+  margin-left: auto;
+  background: transparent;
+  font-size: 15px;
+}
+#chat-box .row {
+  display: flex;
+  gap: 6px;
+}
+#chat-box .row button {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+}
+#chat-input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font: inherit;
+  font-size: 16px; /* 小於 16px 時 iPhone 會自動放大畫面 */
+  background: #fff;
+}
+
+#names {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  overflow: hidden;
+}
+.pname {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+  color: #3b2a24;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pname.bot {
+  background: rgba(255, 255, 255, 0.5);
+  color: #6b5a50;
+  font-weight: 500;
+}
+.pname.self {
+  background: var(--accent);
+  color: #fff;
+}
+
+#intro .who {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+#name-input {
+  flex: 1 1 160px;
+  max-width: 260px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--accent);
+  border-radius: 999px;
+  font: inherit;
+  font-size: 16px;
+  background: #fff;
+  pointer-events: auto;
+}
+#invite {
+  pointer-events: auto;
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  background: rgba(76, 170, 90, 0.16);
+  color: #2f7a3a;
+  cursor: pointer;
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  #intro .who {
+    margin-top: 4px;
+  }
+  #name-input,
+  #invite {
+    padding: 5px 12px;
+  }
+  #chat-log {
+    top: 52px;
+    max-width: 40vw;
+  }
+  #chat-log .msg {
+    font-size: 12px;
+  }
+  #chat-box {
+    top: 48px;
+  }
+}

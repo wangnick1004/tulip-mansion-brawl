@@ -50,6 +50,9 @@ export class InputController {
   }
 
   onKeyDown(e) {
+    // 在名字或聊天輸入框打字時，WASD 不該讓角色亂跑
+    const t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
     this.keys.add(e.code);
     if (e.code === 'KeyE') this.pending.interact = true;
     if (e.code === 'KeyQ') this.pending.spin = true;

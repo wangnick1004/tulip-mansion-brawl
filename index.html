@@ -28,12 +28,33 @@
     <div id="hud">
       <div id="topbar">
         <div id="timer">08:00</div>
+        <div id="net" data-state="offline">單機練習</div>
         <div id="selfstat"><span id="bulbs">0</span> 球根</div>
         <div id="status"></div>
         <button id="sound" aria-label="音效">🔊</button>
         <button id="music" aria-label="音樂">🎵</button>
+        <button id="chat-btn" aria-label="聊天">💬</button>
         <button id="help" aria-label="遊戲說明">?</button>
       </div>
+
+      <!-- 聊天：最近幾則訊息浮在左邊，幾秒後淡出 -->
+      <div id="chat-log" aria-live="polite"></div>
+      <form id="chat-box" class="hidden" autocomplete="off">
+        <div id="chat-quick">
+          <button type="button">加油！</button>
+          <button type="button">一起打第一名！</button>
+          <button type="button">這題好難</button>
+          <button type="button">謝謝</button>
+          <button type="button" id="chat-close" aria-label="關閉聊天">✕</button>
+        </div>
+        <div class="row">
+          <input id="chat-input" placeholder="說點什麼…（Enter 送出）" enterkeyhint="send" />
+          <button type="submit">送出</button>
+        </div>
+      </form>
+
+      <!-- 每個角色頭上的名字 -->
+      <div id="names"></div>
 
       <ol id="leaderboard"></ol>
 
@@ -88,6 +109,10 @@
         <div class="intro-head">
           <h1>鬱金香豪宅大亂鬥</h1>
           <p class="lead" id="intro-lead"></p>
+          <div class="who">
+            <input id="name-input" placeholder="你的名字" autocomplete="nickname" enterkeyhint="done" />
+            <button id="invite" type="button">🔗 邀請朋友</button>
+          </div>
         </div>
         <div id="intro-body"></div>
         <div class="intro-foot">

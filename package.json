@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "test": "node --test test/*.test.js",
     "bench": "node scripts/bench.js",
-    "assets": "blender --background --python blender/build_assets.py && ./blender/optimize.sh"
+    "assets": "blender --background --python blender/build_assets.py && ./blender/optimize.sh",
+    "server:deploy": "cd server && npx wrangler deploy",
+    "server:dev": "cd server && npx wrangler dev"
   },
   "dependencies": {
     "three": "^0.186.0"

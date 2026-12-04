@@ -5,7 +5,7 @@
  * 也可以由畫面每幀呼叫 advance() 推進。
  */
 
-import { createState, step, emptyCommand, leaderboard } from './simulation.js';
+import { createState, step, emptyCommand, leaderboard, replacePlayer } from './simulation.js';
 import { botCommand } from './bot.js';
 import { ROOM_SIZE, MATCH_TICKS } from './constants.js';
 
@@ -16,8 +16,9 @@ export class Match {
    * @param {Array<object>} cfg.questions
    * @param {Array<{id: string, name: string}>} [cfg.humans] 真人玩家，其餘由電腦補滿
    * @param {number} [cfg.roomSize]
+   * @param {boolean} [cfg.endless] 無盡模式（沒有時間限制）
    */
-  constructor({ seed = 1, questions = [], humans = [], roomSize = ROOM_SIZE }) {
+  constructor({ seed = 1, questions = [], humans = [], roomSize = ROOM_SIZE, endless = false }) {
     const participants = humans.map((h) => ({ ...h, isBot: false }));
     let n = 1;
     while (participants.length < roomSize) {
@@ -25,10 +26,36 @@ export class Match {
       n++;
     }
 
-    this.state = createState({ seed, participants, questions });
+    this.nextBotNo = n;
+    this.state = createState({ seed, participants, questions, endless });
     /** 真人這一幀的指令，由輸入層寫入 */
     this.humanCommands = new Map();
     for (const h of humans) this.humanCommands.set(h.id, emptyCommand());
+  }
+
+  /**
+   * 線上房間：有真人加入，頂替一個電腦的位置。
+   * @returns {object|null} 新的角色；沒有空位時回傳 null
+   */
+  addHuman(id, name) {
+    const slot = this.state.players.findIndex((p) => p.isBot);
+    if (slot < 0) return null;
+    const p = replacePlayer(this.state, slot, { id, name, isBot: false });
+    this.humanCommands.set(id, emptyCommand());
+    return p;
+  }
+
+  /** 線上房間：真人離開，位置換回電腦 */
+  removeHuman(id) {
+    const slot = this.state.players.findIndex((p) => p.id === id);
+    this.humanCommands.delete(id);
+    if (slot < 0) return;
+    const n = this.nextBotNo++;
+    replacePlayer(this.state, slot, { id: `bot${n}`, name: `電腦 ${((n - 1) % 99) + 1}`, isBot: true });
+  }
+
+  get humanCount() {
+    return this.state.players.filter((p) => !p.isBot).length;
   }
 
   /** 設定某個真人玩家這一幀的指令 */

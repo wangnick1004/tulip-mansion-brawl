@@ -135,6 +135,76 @@ export const CARDS = [
     ref: 'P12',
     evidence: 'C',
   },
+
+  /* ── 第十輪新增：攻擊、防禦、回血與特殊能力 ── */
+  {
+    id: 'tulip_mania',
+    name: '鬱金香狂熱',
+    rarity: 'common',
+    kind: 'passive',
+    maxStacks: 3,
+    /** 每層增加的傷害 */
+    damageBonus: 5,
+    knowledge:
+      '17 世紀荷蘭的鬱金香狂熱中，最昂貴的正是花瓣帶火焰條紋的「碎色」鬱金香——當時沒有人知道，那其實是病毒造成的。',
+    ref: 'R1, P12',
+    evidence: 'A',
+  },
+  {
+    id: 'clean_stock',
+    name: '健康種球',
+    rarity: 'common',
+    kind: 'passive',
+    maxStacks: 3,
+    /** 每層減少的受到傷害比例（相乘） */
+    damageReduction: 0.12,
+    knowledge: 'TBV 會留存在受感染的鱗莖裡，所以從沒有病毒的健康種球開始種，是預防的第一步。',
+    ref: 'R2',
+    evidence: 'A',
+  },
+  {
+    id: 'bulb_reserve',
+    name: '鱗莖養分',
+    rarity: 'common',
+    kind: 'passive',
+    maxStacks: 3,
+    /** 每層每秒回復的血量 */
+    regenPerSec: 2,
+    knowledge:
+      '鬱金香靠鱗莖儲存養分、每年重新長出來；但受感染的鱗莖也會把 TBV 一起留下來，一代傳一代。',
+    ref: 'R2',
+    evidence: 'A',
+  },
+  {
+    id: 'rt_qpcr',
+    name: 'RT-qPCR 檢測',
+    rarity: 'common',
+    kind: 'active',
+    maxStacks: 2,
+    cooldownTicks: 16 * TICK_RATE,
+    durationTicks: Math.round(0.5 * TICK_RATE),
+    /** 立即回復最大血量的比例 */
+    healRatio: 0.35,
+    /** 同時清除感染 */
+    curesInfection: true,
+    knowledge:
+      '分子檢測（一步式 RT-qPCR）能一次驗出 TBV 等六種鬱金香與百合病毒，及早找出病株才能及早處理。',
+    ref: 'P5',
+    evidence: 'A',
+  },
+  {
+    id: 'polyprotein',
+    name: '多蛋白複製',
+    rarity: 'rare',
+    kind: 'passive',
+    maxStacks: 2,
+    /** 每層：造成傷害的這個比例轉成自己的血 */
+    lifesteal: 0.2,
+    knowledge:
+      'TBV 屬 Potyvirus：基因體先轉譯成一整條多蛋白，再由病毒自己的蛋白酶切開，借用寄主的資源複製自己。',
+    ref: 'R1, R2',
+    evidence: 'B',
+  },
 ];
 
 export const CARDS_BY_ID = new Map(CARDS.map((c) => [c.id, c]));
@@ -186,6 +256,26 @@ const EFFECTS = {
   broken_bloom: (c) => ({
     effect: `攻擊力 +${c.damageBonus}；打中會讓對手感染，對手的攻擊力 -${pct(1 - INFECTION.infectedDamageMult)}`,
     short: '攻擊會傳染',
+  }),
+  tulip_mania: (c) => ({
+    effect: `每次攻擊的傷害 +${c.damageBonus}（最多 ${c.maxStacks} 層）`,
+    short: `傷害 +${c.damageBonus}`,
+  }),
+  clean_stock: (c) => ({
+    effect: `受到的傷害減少 ${pct(c.damageReduction)}（每層再減，最多 ${c.maxStacks} 層）`,
+    short: `受傷 -${pct(c.damageReduction)}`,
+  }),
+  bulb_reserve: (c) => ({
+    effect: `每秒回復 ${c.regenPerSec} 點血（每層再加，最多 ${c.maxStacks} 層）`,
+    short: `每秒回 ${c.regenPerSec} 血`,
+  }),
+  rt_qpcr: (c) => ({
+    effect: `立刻回復 ${pct(c.healRatio)} 的血，並清除身上的感染`,
+    short: `回血 ${pct(c.healRatio)}、解感染`,
+  }),
+  polyprotein: (c) => ({
+    effect: `打出去的傷害有 ${pct(c.lifesteal)} 變成自己的血（每層再加）`,
+    short: `吸血 ${pct(c.lifesteal)}`,
   }),
 };
 
@@ -242,6 +332,12 @@ export function computeLoadout(stacks) {
     executeHpRatio: 0,
     executeDamageMult: 1,
     transmitsInfection: false,
+    /** 受到傷害的倍率（健康種球） */
+    damageTakenMult: 1,
+    /** 每秒回血（鱗莖養分） */
+    regenPerSec: 0,
+    /** 吸血比例（多蛋白複製） */
+    lifesteal: 0,
     actives: [],
   };
 
@@ -253,6 +349,10 @@ export function computeLoadout(stacks) {
     if (card.damageBonus) out.damageBonus += card.damageBonus * n;
     if (card.rangeBonus) out.rangeBonus += card.rangeBonus * n;
     if (card.transmitsInfection) out.transmitsInfection = true;
+    // 被動的減傷才算進來；防蚜網的減傷是主動技能，發動時另外算
+    if (card.kind === 'passive' && card.damageReduction) out.damageTakenMult *= Math.pow(1 - card.damageReduction, n);
+    if (card.regenPerSec) out.regenPerSec += card.regenPerSec * n;
+    if (card.lifesteal) out.lifesteal += card.lifesteal * n;
 
     if (card.onHitSpeedMult) {
       // 多層只取最高，不相乘，避免速度爆掉

@@ -282,7 +282,7 @@ function fleeFromThreat(state, p, bot, cmd) {
   steerTowards(cmd, tx, tz, len);
 
   // 逃跑時優先開防蚜網，其次隱性帶原
-  cmd.use = pickActive(state, p, ['aphid_net', 'latent_carrier']);
+  cmd.use = pickActive(state, p, ['rt_qpcr', 'aphid_net', 'latent_carrier']);
   return cmd;
 }
 

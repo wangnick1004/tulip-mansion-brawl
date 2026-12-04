@@ -16,6 +16,33 @@ export const DT = 1 / TICK_RATE;
 export const MATCH_SECONDS = 480;
 export const MATCH_TICKS = MATCH_SECONDS * TICK_RATE;
 
+/**
+ * 防止「最強的太強」[D]
+ *
+ * 實機回饋：移除時間限制、隨時可以加入，但不要讓最強的人一路強下去。
+ * 沒有時間限制時，滾雪球會讓第一名永遠甩不掉，新加入的人毫無機會，所以：
+ *  - 凋謝：球根超過 wiltAbove 之後，每 wiltEveryTicks 掉一顆在腳邊（別人撿得到）。
+ *    越大越重、越慢，又會一直漏球根，自然停在某個高度。
+ *  - 懸賞：第一名（至少 bountyMinBulbs 顆）頭上有皇冠，擊倒他的人直接拿到他身上
+ *    bountyBonusRatio 的球根，大家有理由一起圍攻第一名。
+ *
+ * 平衡測試（40 局，scripts/bench.js 的方法）：
+ *  - 沒有任何追趕機制：名次差 1.75，第一名領先第二名 18.4 顆
+ *  - 凋謝 50 + 懸賞 10%：名次差 1.76，領先縮到 9.4 顆 ← 採用
+ *  - 懸賞再加「第一名多受 20% 傷害」：名次差掉到 0.68——只打架的電腦一直撿便宜，
+ *    答題反而吃虧，違背教學目標，所以不採用（bountyDamageTakenMult 保留為 1）。
+ */
+export const CATCHUP = {
+  wiltAbove: 50,
+  wiltEveryTicks: 2 * TICK_RATE,
+  bountyMinBulbs: 40,
+  bountyDamageTakenMult: 1,
+  bountyBonusRatio: 0.1,
+};
+
+/** 無盡模式下答錯紀錄最多留幾筆，避免記憶體一直長 */
+export const MAX_MISTAKES = 200;
+
 /** 房間固定 8 名角色，真人不足由電腦補滿 */
 export const ROOM_SIZE = 8;
 

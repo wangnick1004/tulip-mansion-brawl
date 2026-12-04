@@ -883,6 +883,19 @@ export class Scene {
 
   syncPlayers(state, selfId, dt = 0) {
     const now = performance.now() / 1000;
+    // 線上房間有人離開、或單機換成線上時，拿掉已經不在場上的角色
+    if (this.playerMeshes.size > state.players.length || this._lastPlayers !== state.players) {
+      this._lastPlayers = state.players;
+      const live = new Set(state.players.map((p) => p.id));
+      for (const [id, entry] of this.playerMeshes) {
+        if (live.has(id)) continue;
+        this.scene.remove(entry.root);
+        this.scene.remove(entry.hp.group);
+        // 只釋放這個角色自己的材質；莖、葉等材質是全場共用的
+        for (const m of [entry.petal, entry.streak, entry.shell?.material, entry.whip?.bud.material]) m?.dispose?.();
+        this.playerMeshes.delete(id);
+      }
+    }
     for (const p of state.players) {
       let entry = this.playerMeshes.get(p.id);
       if (!entry) {
@@ -1160,6 +1173,8 @@ export class Scene {
       this.camTarget.x += (wantX - this.camTarget.x) * k;
       this.camTarget.z += (wantZ - this.camTarget.z) * k;
     }
+    // 不論場地夾制或跟隨延遲，自己的角色一定留在畫面的安全範圍內
+    this.keepSelfOnScreen(self, r);
 
     // 命中與被打時鏡頭會小幅晃動，讓打擊有重量
     const sx = this.camTarget.x + this.shakeOffset.x;
@@ -1209,6 +1224,65 @@ export class Scene {
     // 俯角讓實際範圍是梯形，這裡取近似值就夠用了。
     this.viewHalfW = dist * hHalf;
     this.viewHalfD = dist * vHalf;
+
+    /*
+     * 俯視鏡頭的畫面不是上下對稱的：畫面中心往下（靠近鏡頭）只看得到一小段地面，
+     * 往上（遠處）看得很遠。先前夾制鏡頭時當成對稱的，角色走到場地南邊時，
+     * 鏡頭停在邊界，角色就被推出畫面下緣。這裡算出往下實際看得到多遠，
+     * syncCamera 用它保證自己的角色一定留在畫面裡。
+     */
+    const centerDep = Math.atan2(this.camHeight - 1.0, this.camBack);
+    const fovHalf = THREE.MathUtils.degToRad(CAMERA.fov) / 2;
+    const bottomDep = Math.min(Math.PI / 2 - 0.01, centerDep + fovHalf);
+    this.nearGround = this.camBack - this.camHeight / Math.tan(bottomDep);
+  }
+
+  /**
+   * 實機回饋：「角色走到螢幕下方就消失」。
+   *
+   * 俯視鏡頭的畫面不是上下對稱的，越靠近畫面下緣，看得到的地面越窄；
+   * 鏡頭又會在場地邊界停住。兩者疊在一起，角色走到場地南邊或角落就被推出畫面。
+   * 這裡直接在螢幕座標檢查：腳超出安全框就把鏡頭往那邊挪，跑兩次就收斂。
+   * 下緣留比較多，因為手機的按鍵在那裡。
+   */
+  keepSelfOnScreen(self, r) {
+    const a = this.playerMeshes.get(self.id)?.anim;
+    const px = a?.rx ?? self.x;
+    const pz = a?.rz ?? self.z;
+    const cam = this.camera;
+    const vHalf = Math.tan(THREE.MathUtils.degToRad(CAMERA.fov) / 2);
+    const hHalf = vHalf * cam.aspect;
+    const tilt = THREE.MathUtils.degToRad(CAMERA.tiltDeg);
+    const head = 2.0 * (r / BASE_RADIUS);
+    const SAFE = { side: 0.78, bottom: -0.62, top: 0.78 };
+    this._kp ??= new THREE.Vector3();
+    this._kf ??= new THREE.Vector3();
+    for (let i = 0; i < 3; i++) {
+      cam.position.set(this.camTarget.x, this.camHeight, this.camTarget.z + this.camBack);
+      cam.lookAt(this.camTarget.x, 1.0, this.camTarget.z);
+      cam.updateMatrixWorld();
+      cam.getWorldDirection(this._kf);
+      const depth = this._kp.set(px, 0, pz).sub(cam.position).dot(this._kf);
+      const feet = this._kp.set(px, 0.1, pz).project(cam);
+      let moved = false;
+      // 手機右下角是攻擊鍵群，角色在畫面下半部時右邊要多留一些
+      const touchRight = document.body.classList.contains('touch') && feet.y < 0.1 ? 0.42 : SAFE.side;
+      const limit = feet.x > 0 ? touchRight : SAFE.side;
+      if (Math.abs(feet.x) > limit) {
+        this.camTarget.x += (feet.x - Math.sign(feet.x) * limit) * depth * hHalf;
+        moved = true;
+      }
+      if (feet.y < SAFE.bottom) {
+        this.camTarget.z += ((SAFE.bottom - feet.y) * depth * vHalf) / Math.sin(tilt);
+        moved = true;
+      }
+      const top = this._kp.set(px, head, pz).project(cam);
+      if (top.y > SAFE.top) {
+        this.camTarget.z -= ((top.y - SAFE.top) * depth * vHalf) / Math.sin(tilt);
+        moved = true;
+      }
+      if (!moved) break;
+    }
   }
 
   /**

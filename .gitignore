@@ -15,3 +15,7 @@ TBV_遊戲專案企劃書_v0.2_蚜蟲模擬版.md
 TBV_文獻回顧與研究框架.md
 TBV_圖譜報告.md
 TBV_策略圖譜.html
+
+# wrangler 的本機快取
+server/.wrangler/
+.wrangler/

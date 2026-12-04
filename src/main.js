@@ -15,9 +15,14 @@ import { Sfx } from './render/audio.js';
 import { Music } from './render/music.js';
 import { leaderboard } from './sim/simulation.js';
 import { CARDS_BY_ID, describeCard } from './sim/cards.js';
+import { NetClient, DEFAULT_SERVER } from './net/client.js';
+import { cleanName, cleanText, NAME_MAX, CHAT_MAX } from './net/protocol.js';
+import { emptyCommand } from './sim/simulation.js';
 import questionBank from '../data/questions.json';
 
-const SELF_ID = 'you';
+/** 單機練習時自己的 id；線上時由伺服器指定 */
+const OFFLINE_ID = 'you';
+let SELF_ID = OFFLINE_ID;
 const questions = questionBank.questions;
 
 const canvas = document.getElementById('view');
@@ -165,7 +170,8 @@ function startMatch(seed = Math.floor(Math.random() * 1e9)) {
   match = new Match({
     seed,
     questions,
-    humans: [{ id: SELF_ID, name: '你' }],
+    humans: [{ id: OFFLINE_ID, name: playerName || '你' }],
+    endless: true,
   });
   if (!input) {
     input = touchMode
@@ -206,7 +212,177 @@ function closeIntro() {
 let introSeen = false;
 document.getElementById('intro-go').addEventListener('click', () => {
   sfx.unlock();
+  const name = cleanName(nameInput.value);
+  if (name && name !== playerName) {
+    playerName = name;
+    try {
+      localStorage.setItem('tulipName', name);
+    } catch {
+      /* 私密瀏覽 */
+    }
+    if (net) net.setName(name);
+    const me = match.state.players.find((p) => p.id === OFFLINE_ID);
+    if (me) me.name = name;
+  }
   closeIntro();
+  if (!net || netState === 'offline') {
+    roomTry = 0;
+    goOnline();
+  }
+});
+
+/* ── 線上房間 ──
+ *
+ * 實機回饋：「點擊入遊戲連結就可以跟其他人一起玩」。
+ * 打開網址就連上同一個房間（網址可以帶 ?room=xxx 開私人房間）。
+ * 連不上伺服器時自動退回單機，跟電腦玩，不會卡在讀取畫面。
+ */
+const params = new URLSearchParams(location.search);
+const baseRoom = (params.get('room') ?? 'main').replace(/[^a-zA-Z0-9-]/g, '').slice(0, 20) || 'main';
+let roomTry = 0;
+let net = null;
+let netState = 'offline';
+const netBadge = document.getElementById('net');
+
+function goOnline() {
+  const room = roomTry === 0 ? baseRoom : `${baseRoom}-${roomTry + 1}`;
+  net = new NetClient({
+    server: params.get('server') ?? DEFAULT_SERVER,
+    room,
+    name: playerName || '玩家',
+    questions,
+    onWelcome: (m) => {
+      chatLog.innerHTML = '';
+      for (const entry of m.chat) addChat(entry, false);
+      scene.effects.reset();
+      hud.reset();
+    },
+    onChat: (entry) => addChat(entry, true),
+    onStatus: (st) => {
+      const text = {
+        connecting: '連線中…',
+        online: '線上',
+        reconnecting: '重新連線中…',
+        offline: '單機練習',
+        full: '房間已滿',
+      }[st];
+      netState = st;
+      netBadge.textContent = text;
+      netBadge.dataset.state = st;
+      if (st === 'full' && roomTry < 5) {
+        // 這間滿了，換下一間
+        roomTry++;
+        goOnline();
+      } else if (st === 'offline' || st === 'full') {
+        hud.toast('連不上線上房間，先跟電腦練習');
+        document.body.classList.remove('online');
+      } else if (st === 'online') {
+        document.body.classList.add('online');
+        hud.toast(`已進入線上花園${room === 'main' ? '' : `（${room}）`}`);
+      }
+    },
+  });
+  net.connect();
+}
+
+/* ── 名字 ── */
+let playerName = '';
+try {
+  playerName = cleanName(localStorage.getItem('tulipName') ?? '');
+} catch {
+  /* 私密瀏覽 */
+}
+const nameInput = document.getElementById('name-input');
+nameInput.maxLength = NAME_MAX;
+nameInput.value = playerName;
+
+/* ── 邀請朋友：複製網址，手機直接叫出分享選單 ── */
+document.getElementById('invite').addEventListener('click', async () => {
+  const url = new URL(location.href);
+  url.search = baseRoom === 'main' ? '' : `?room=${baseRoom}`;
+  const link = url.toString();
+  try {
+    if (navigator.share && touchMode) {
+      await navigator.share({ title: '鬱金香豪宅大亂鬥', text: '一起來玩！', url: link });
+    } else {
+      await navigator.clipboard.writeText(link);
+      hud.toast('已複製連結，貼給朋友就能一起玩');
+    }
+  } catch {
+    /* 使用者取消分享 */
+  }
+});
+
+/* ── 聊天室 ── */
+const chatLog = document.getElementById('chat-log');
+const chatBox = document.getElementById('chat-box');
+const chatInput = document.getElementById('chat-input');
+chatInput.maxLength = CHAT_MAX;
+let chatOpen = false;
+
+function addChat(entry, fresh) {
+  const row = document.createElement('div');
+  row.className = entry.id ? 'msg' : 'msg sys';
+  if (entry.id) {
+    const who = document.createElement('b');
+    who.textContent = entry.id === (net?.selfId ?? SELF_ID) ? '你' : entry.name;
+    row.append(who, document.createTextNode(`：${entry.text}`));
+  } else {
+    row.textContent = entry.text;
+  }
+  chatLog.append(row);
+  while (chatLog.children.length > 6) chatLog.firstChild.remove();
+  // 幾秒後淡出，不擋畫面；打開聊天框時全部顯示
+  if (fresh) {
+    row.classList.add('fresh');
+    setTimeout(() => row.classList.remove('fresh'), 9000);
+    if (entry.id && entry.id !== SELF_ID && sfx.ready()) sfx.chatPing?.();
+  }
+}
+
+function openChat() {
+  if (!net?.online) {
+    hud.toast('聊天室要連上線上房間才能用');
+    return;
+  }
+  chatOpen = true;
+  document.body.classList.add('chatting');
+  chatBox.classList.remove('hidden');
+  chatInput.focus();
+}
+function closeChat() {
+  chatOpen = false;
+  document.body.classList.remove('chatting');
+  chatBox.classList.add('hidden');
+  chatInput.blur();
+}
+function sendChat(text) {
+  const t = cleanText(text, CHAT_MAX);
+  if (t) net?.sendChat(t);
+}
+document.getElementById('chat-btn').addEventListener('click', () => (chatOpen ? closeChat() : openChat()));
+chatBox.addEventListener('submit', (e) => {
+  e.preventDefault();
+  sendChat(chatInput.value);
+  chatInput.value = '';
+  closeChat();
+});
+document.getElementById('chat-close').addEventListener('click', closeChat);
+// 點遊戲畫面就收起聊天框
+canvas.addEventListener('pointerdown', () => chatOpen && closeChat());
+for (const b of document.querySelectorAll('#chat-quick button:not(#chat-close)')) {
+  b.addEventListener('click', () => {
+    sendChat(b.textContent);
+    closeChat();
+  });
+}
+addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !chatOpen && !paused && document.activeElement === document.body) {
+    e.preventDefault();
+    openChat();
+  } else if (e.key === 'Escape' && chatOpen) {
+    closeChat();
+  }
 });
 document.getElementById('help').addEventListener('click', openIntro);
 
@@ -221,15 +397,27 @@ function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.25); // 分頁切回來時不要暴衝
   last = now;
 
-  const state = match.state;
+  const online = !!net?.online;
+  const state = online ? net.state : match.state;
+  SELF_ID = online ? net.selfId : OFFLINE_ID;
   const self = state.players.find((p) => p.id === SELF_ID);
 
-  if (state.status === 'running' && !paused) {
+  // 單機：說明開著時暫停。線上：世界不會停，說明開著時只是站著不動
+  if (state.status === 'running' && (online || !paused)) {
     accumulator += dt;
     while (accumulator >= DT) {
       accumulator -= DT;
 
-      const cmd = input.poll(self, self?.loadout.actives ?? []);
+      let cmd;
+      if (paused || chatOpen) {
+        cmd = emptyCommand();
+        if (self) {
+          cmd.ax = self.ax;
+          cmd.az = self.az;
+        }
+      } else {
+        cmd = input.poll(self, self?.loadout.actives ?? []);
+      }
 
       // 按了答題卻不會成功時，告訴玩家為什麼（模擬核心只會安靜地忽略）
       if (cmd.interact && self) {
@@ -248,25 +436,36 @@ function frame(now) {
         cmd.use = override.use;
         override.use = null;
       }
-      match.setCommand(SELF_ID, cmd);
-      match.tick();
-
-      handleEvents(match.state);
+      if (online) {
+        net.sendCommand(cmd);
+      } else {
+        match.setCommand(SELF_ID, cmd);
+        match.tick();
+        handleEvents(match.state);
+      }
     }
   }
+  // 線上：伺服器送來的快照依序套上，每一份的事件都要處理（特效、音效）
+  if (online) net.drain((st) => handleEvents(st));
+  if (online) {
+    const humans = state.players.filter((p) => !p.isBot).length;
+    const label = `線上 · ${humans} 人`;
+    if (netBadge.textContent !== label) netBadge.textContent = label;
+  }
 
-  // 背景音樂：進行中才播，最後 30 秒變緊張
+  // 背景音樂：進行中才播；自己是第一名或快倒下時變緊張
   if (sfx.ctx) {
     music.attach(sfx.ctx, sfx.noise);
-    const left = (MATCH_TICKS - state.tick) / TICK_RATE;
-    music.update(state.status === 'running' && !paused && sfx.enabled && music.enabled, left <= 30);
+    const tense = !!self && (state.bountyId === SELF_ID || (self.alive && self.hp <= self.maxHp * LOW_HP_RATIO));
+    music.update(state.status === 'running' && (online || !paused) && sfx.enabled && music.enabled, tense);
   }
   // 血量低：畫面四周泛紅
   lowHp.classList.toggle('on', !!self?.alive && state.status === 'running' && self.hp <= self.maxHp * LOW_HP_RATIO);
 
-  scene.sync(match.state, SELF_ID, dt);
-  hud.update(match.state, SELF_ID);
-  hud.updateLeader(match.state, SELF_ID, (p) => scene.playerScreenPos(p));
+  scene.sync(state, SELF_ID, dt);
+  hud.update(state, SELF_ID);
+  hud.updateLeader(state, SELF_ID, (p) => scene.playerScreenPos(p));
+  hud.updateNames(state, SELF_ID, (p) => scene.playerScreenPos(p));
   scene.render();
 }
 
@@ -278,9 +477,9 @@ function handleEvents(state) {
   scene.onEvents(state, SELF_ID);
   sfx.handleEvents(state, SELF_ID);
 
-  // 最後十秒每秒滴答一聲
+  // 有時間限制的對局：最後十秒每秒滴答一聲
   const left = Math.ceil((MATCH_TICKS - state.tick) / TICK_RATE);
-  if (left <= 10 && left > 0 && state.tick % TICK_RATE === 0 && sfx.ready()) sfx.tick(left <= 3);
+  if (!state.endless && left <= 10 && left > 0 && state.tick % TICK_RATE === 0 && sfx.ready()) sfx.tick(left <= 3);
 
   for (const e of state.events) {
     if (e.type === 'match_end' && sfx.ready()) {
@@ -292,6 +491,9 @@ function handleEvents(state) {
     if (e.type === 'quiz_wrong' && e.playerId === SELF_ID) {
       // 答錯一定要看到解說與出處，這是學習的核心
       hud.showExplain(state, e.questionId, e.chosen, e.timedOut);
+    }
+    if (e.type === 'bounty_new' && e.playerId === SELF_ID) {
+      hud.toast('👑 你是第一名！擊倒你的人會搶走你的球根，小心');
     }
     // 自己發動技能時，用一句話說它做了什麼（實機回饋：不知道技能有什麼用）
     if (e.type === 'active' && e.playerId === SELF_ID) {
@@ -323,7 +525,10 @@ requestAnimationFrame(frame);
 // 方便在 console 裡檢查狀態與除錯
 globalThis.__game = {
   get state() {
-    return match.state;
+    return net?.online ? net.state : match.state;
+  },
+  get net() {
+    return net;
   },
   scene,
   music,

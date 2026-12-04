@@ -350,30 +350,27 @@ test('同一局不會重複出題', () => {
   assert.ok(seen.length >= 20, `出題數太少：${seen.length}`);
 });
 
-test('一局答滿整個題庫都不會重複', () => {
+test('答完整個題庫之前不會重複', () => {
   const s = solo();
   const total = s.questions.size;
-  const seen = answerRepeatedly(s, s.players[0], total + 5);
+  const seen = answerRepeatedly(s, s.players[0], total);
 
   assert.equal(new Set(seen).size, seen.length, '出現重複的題目');
   assert.equal(seen.length, total, `應該能問完全部 ${total} 題，實際只有 ${seen.length} 題`);
 });
 
-test('題庫用完後，站上問答台不會出錯', () => {
+test('題庫答完後重新洗牌（無盡模式可以一直玩）', () => {
   const s = solo();
   const p = s.players[0];
-  answerRepeatedly(s, p, s.questions.size + 5);
-
-  // 題目用光了，再站上去應該安靜地沒反應，而不是丟例外或卡住
-  for (const st of s.stations) st.cooldown.clear();
-  startQuiz(s, p, 0);
-  assert.equal(p.quiz, null, '題庫用完後不該再開始答題');
-  assert.equal(s.stations[0].occupiedBy, null, '問答台不該被佔住');
+  const total = s.questions.size;
+  const seen = answerRepeatedly(s, p, total + 5);
+  assert.equal(seen.length, total + 5, '題庫用完後應該重新洗牌繼續出題');
+  assert.equal(new Set(seen.slice(total)).size, 5, '第二輪也不會馬上重複');
 
   // 而且還能正常移動
   const x0 = p.x;
   runTicks(s, 5, () => ({ ...emptyCommand(), mx: 1, mz: 0 }));
-  assert.ok(p.x > x0, '題庫用完後玩家應該還能移動');
+  assert.ok(p.x > x0, '玩家應該還能移動');
 });
 
 test('不同玩家的題目順序是獨立的', () => {

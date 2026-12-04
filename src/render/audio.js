@@ -111,6 +111,13 @@ export class Sfx {
 
   /* ── 遊戲音效 ── */
 
+  /** 聊天室有新訊息：輕輕的兩聲「叮」 */
+  chatPing() {
+    if (!this.ready() || !this.gate('chat', 0.4)) return;
+    this.tone({ type: 'sine', f0: 1320, dur: 0.09, vol: 0.12 });
+    this.tone({ type: 'sine', f0: 1760, t: 0.08, dur: 0.12, vol: 0.1 });
+  }
+
   /** 揮擊：短促的「咻」 */
   swing(v = 1) {
     this.hiss({ dur: 0.16, vol: 0.32 * v, f0: 700, f1: 3200, q: 1.4 });

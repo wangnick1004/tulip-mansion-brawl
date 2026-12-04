@@ -311,6 +311,23 @@ export class Effects {
         case 'infected':
           this.infectedBurst(state, e, selfId);
           break;
+        case 'bounty':
+          // 擊倒第一名：搶到的球根
+          this.damageNumber(e.x, e.z, `👑 +${e.amount}`, e.attackerId === selfId ? 'streak' : 'other');
+          break;
+        case 'wilt': {
+          // 凋謝：一兩片花瓣飄落
+          const p = state.players.find((x) => x.id === e.playerId);
+          const color = TULIP_HEX[p?.color] ?? 0xd1434a;
+          for (let i = 0; i < 3; i++) {
+            this.petals.emit({
+              x: e.x + (Math.random() - 0.5), y: 1.8, z: e.z + (Math.random() - 0.5),
+              vx: (Math.random() - 0.5) * 1.5, vy: 0.5, vz: (Math.random() - 0.5) * 1.5,
+              color, size: 0.35, ttl: 1.2, gravity: 2, drag: 1,
+            });
+          }
+          break;
+        }
       }
     }
   }
