@@ -183,7 +183,7 @@ test('出生保護期間不會受傷', () => {
   assert.equal(b.hp, hp0);
 });
 
-test('被擊倒會掉落一半球根並進入重生等待', () => {
+test('被擊倒會掉落三分之一球根並進入重生等待', () => {
   const s = createState({
     seed: 1,
     participants: [
@@ -197,15 +197,15 @@ test('被擊倒會掉落一半球根並進入重生等待', () => {
   a.invulnUntil = b.invulnUntil = 0;
   a.x = 0; a.z = 0;
   b.x = 1.4; b.z = 0;
-  b.bulbs = 10;
+  b.bulbs = 12;
   b.hp = 1;
   s.bulbs = [];
 
   runTicks(s, 1, (p) => (p.id === 'a' ? { ...emptyCommand(), ax: 1, az: 0, attack: true } : emptyCommand()));
 
   assert.equal(b.alive, false, '應該被擊倒');
-  assert.equal(b.bulbs, 5, '應該掉落一半');
-  assert.equal(s.bulbs.length, 5, '掉落的球根應該出現在地上');
+  assert.equal(b.bulbs, 8, '12 顆應該掉 4 顆（三分之一）');
+  assert.equal(s.bulbs.length, 4, '掉落的球根應該出現在地上');
   assert.equal(a.stats.kills, 1);
   assert.equal(b.stats.deaths, 1);
 });

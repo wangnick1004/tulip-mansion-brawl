@@ -221,6 +221,7 @@ function frame(now) {
 
   scene.sync(match.state, SELF_ID, dt);
   hud.update(match.state, SELF_ID);
+  hud.updateLeader(match.state, SELF_ID, (p) => scene.playerScreenPos(p));
   scene.render();
 }
 

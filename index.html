@@ -55,6 +55,9 @@
       </div>
     </div>
 
+    <!-- 第一名的位置 -->
+    <div id="leader-mark" class="hidden"><span class="arrow"></span><span id="leader-name"></span></div>
+
     <!-- 短暫提示，例如「電腦 3 正在這台答題」 -->
     <div id="toast" class="hidden" role="status" aria-live="polite"></div>
 
@@ -62,7 +65,7 @@
     <div id="down-banner" class="hidden" role="status">
       <div class="big">被擊倒了</div>
       <div><span id="down-count">3</span> 秒後重生</div>
-      <div class="sub">身上一半的球根散落在原地</div>
+      <div class="sub">身上三分之一的球根散落在原地</div>
     </div>
 
     <!-- 直式時建議轉橫 -->
@@ -80,15 +83,15 @@
     <div id="intro" class="overlay">
       <div class="panel wide">
         <div class="intro-head">
-          <div>
-            <h1>鬱金香豪宅大亂鬥</h1>
-            <p class="lead" id="intro-lead"></p>
-          </div>
-          <button id="intro-go">開始遊戲</button>
+          <h1>鬱金香豪宅大亂鬥</h1>
+          <p class="lead" id="intro-lead"></p>
         </div>
         <div id="intro-body"></div>
-        <p class="controls touch-only" id="intro-touch"></p>
-        <p class="controls desk-only" id="intro-desk"></p>
+        <div class="intro-foot">
+          <p class="controls touch-only" id="intro-touch"></p>
+          <p class="controls desk-only" id="intro-desk"></p>
+          <button id="intro-go">開始遊戲</button>
+        </div>
       </div>
     </div>
 

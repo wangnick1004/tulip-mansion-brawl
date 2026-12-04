@@ -698,18 +698,23 @@ body {
  * 右側是動作鍵區，技能鍵放在主攻擊鍵上方是手機遊戲的慣例。
  */
 /*
- * 手機：技能晶片放在左上、計時列底下。
- * 先前放在右下攻擊鍵群的上方，加了旋風、花粉兩顆鍵之後就被壓在按鈕底下（實機回饋）。
- * 左邊雖然是搖桿區，但晶片是疊在畫面上的 DOM，點到晶片不會變成拖曳搖桿。
+ * 手機：技能晶片排在「花粉」鍵的左邊，和攻擊鍵群同一排，右手拇指就點得到。
+ * （放左上手指點不到；放右下攻擊鍵上方又會被旋風鍵蓋住——兩次實機回饋。）
+ * 由右往左排，第 1 個技能最靠近拇指。
  */
 body.touch #cards {
-  left: calc(12px + env(safe-area-inset-left));
-  right: auto;
-  top: calc(66px + env(safe-area-inset-top));
-  bottom: auto;
-  flex-direction: column;
-  align-items: flex-start;
+  left: auto;
+  top: auto;
+  right: calc(204px + env(safe-area-inset-right));
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  flex-direction: row-reverse;
+  align-items: flex-end;
   gap: 6px;
+  max-width: calc(50vw - 40px);
+  flex-wrap: wrap-reverse;
+}
+body.touch .cardchip.active {
+  min-height: 52px;
 }
 
 /* 直式時提示轉橫；只是建議，不擋住遊戲 */
@@ -942,9 +947,6 @@ body.touch #cards {
 
 /* 橫放的手機很矮：答題視窗的字級已經由 dvh 自動縮放，這裡只調 HUD 的位置 */
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 460px) {
-  body.touch #cards {
-    top: calc(58px + env(safe-area-inset-top));
-  }
 
   .cardchip {
     padding: 6px 10px;
@@ -1110,15 +1112,7 @@ body.touch #moves {
   overflow-y: auto;
 }
 .intro-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  position: sticky;
-  top: -1px;
-  background: var(--panel);
-  padding-bottom: 8px;
-  z-index: 1;
+  padding-bottom: 6px;
 }
 #intro h1 {
   margin: 0;
@@ -1237,4 +1231,65 @@ body:not(.touch) #intro .touch-only {
     left: 10px;
     top: 9px;
   }
+}
+
+/* 直式時畫面窄，技能改成在花粉鍵上方往上疊 */
+@media (orientation: portrait) {
+  body.touch #cards {
+    right: calc(128px + env(safe-area-inset-right));
+    bottom: calc(184px + env(safe-area-inset-bottom));
+    flex-direction: column-reverse;
+    align-items: flex-end;
+    max-width: none;
+  }
+}
+
+/* 開始遊戲鍵固定在說明卡的右下角，拇指最好按的位置 */
+.intro-foot {
+  position: sticky;
+  bottom: -1px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  padding-top: 10px;
+  background: var(--panel);
+}
+.intro-foot .controls {
+  flex: 1;
+  margin: 0 !important;
+}
+
+/* 第一名在哪：畫面邊緣的箭頭（第一名在畫面內時改成頭上的皇冠標籤） */
+#leader-mark {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px 3px 5px;
+  border-radius: 999px;
+  background: rgba(255, 210, 63, 0.95);
+  color: #5a3a00;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(120, 70, 0, 0.3);
+}
+#leader-mark.hidden {
+  display: none;
+}
+#leader-mark .arrow {
+  width: 0;
+  height: 0;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-bottom: 11px solid #b8860b;
+  transform: rotate(var(--rot, 0deg));
+}
+#leader-mark.onscreen .arrow {
+  display: none;
 }

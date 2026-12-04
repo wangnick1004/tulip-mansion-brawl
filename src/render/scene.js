@@ -18,7 +18,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ARENA, ROOMS, WALLS, QUIZ_STATIONS } from '../sim/arena.js';
-import { BULB, INFECTION, LOW_HP_RATIO } from '../sim/constants.js';
+import { BULB, INFECTION, LOW_HP_RATIO, QUIZ } from '../sim/constants.js';
 import { currentRadius, showsSymptoms } from '../sim/simulation.js';
 import { loadModels, splitByMaterial, cloneWithMaterials } from './assets.js';
 import { Effects } from './effects.js';
@@ -70,9 +70,9 @@ const SHADOW = { half: 20 };
  * 角色動畫的時間長度（秒）。全部只是畫面效果，不影響判定。
  */
 const ANIM = {
-  attack: 0.22, // 揮擊：往前一頓
-  shoot: 0.16, // 花粉：小後座力
-  spin: 0.42, // 旋風：原地轉一圈
+  attack: 0.26, // 揮擊：身體左右甩一下（每次換邊），像用花瓣掃過去
+  shoot: 0.32, // 花粉：往上一伸再「噗」地噴出去
+  spin: 0.55, // 旋風：跳起來轉兩圈，花瓣張開
   hit: 0.2, // 被打：閃紅、壓扁
   fall: 0.75, // 被擊倒：往後倒下、縮小消失
   pop: 0.35, // 重生：從地上彈出來
@@ -453,6 +453,35 @@ export class Scene {
         node.glow.emissiveIntensity = 0;
       }
 
+      // 答題範圍：地上一圈。身體碰到圈就能按「答題」（判定是 interactRadius + 自己的半徑）
+      const area = new THREE.Group();
+      const disk = new THREE.Mesh(
+        new THREE.CircleGeometry(QUIZ.interactRadius, 40),
+        new THREE.MeshBasicMaterial({
+          color: advanced ? 0xf2b33d : 0x6fb3d9,
+          transparent: true,
+          opacity: 0.16,
+          depthWrite: false,
+        }),
+      );
+      const edge = new THREE.Mesh(
+        new THREE.RingGeometry(QUIZ.interactRadius - 0.12, QUIZ.interactRadius, 48),
+        new THREE.MeshBasicMaterial({
+          color: advanced ? 0xe0961e : 0x3f93c4,
+          transparent: true,
+          opacity: 0.7,
+          depthWrite: false,
+        }),
+      );
+      for (const m of [disk, edge]) {
+        m.rotation.x = -Math.PI / 2;
+        m.renderOrder = 1;
+        area.add(m);
+      }
+      area.position.set(s.pos[0], 0.04, s.pos[1]);
+      this.scene.add(area);
+      node.area = { disk: disk.material, edge: edge.material };
+
       node.root.position.set(s.pos[0], 0, s.pos[1]);
       node.root.traverse((o) => {
         if (o.isMesh) o.castShadow = true;
@@ -650,7 +679,10 @@ export class Scene {
       switch (e.type) {
         case 'attack': {
           const a = anim(e.playerId);
-          if (a) a.attackT = ANIM.attack;
+          if (a) {
+            a.attackT = ANIM.attack;
+            a.swingDir = -(a.swingDir || 1); // 左右輪流甩
+          }
           break;
         }
         case 'shoot': {
@@ -794,21 +826,45 @@ export class Scene {
       sy = 1 + Math.sin(now * 2.4 + a.seed) * 0.025;
     }
 
-    // 揮擊：往前點頭一下
+    // 揮擊：先往一側扭身蓄力，再甩過另一側，最後回正（左右輪流），身體跟著前傾
     if (a.attackT > 0) {
       const u = 1 - a.attackT / ANIM.attack;
-      lean += Math.sin(u * Math.PI) * 0.55;
+      const ease = (t) => t * t * (3 - 2 * t);
+      let twist;
+      if (u < 0.25) twist = -0.5 * ease(u / 0.25); // 蓄力
+      else if (u < 0.6) twist = -0.5 + 1.6 * ease((u - 0.25) / 0.35); // 甩過去
+      else twist = 1.1 * (1 - ease((u - 0.6) / 0.4)); // 回正
+      const dir = a.swingDir || 1;
+      spin += dir * twist;
+      lean += Math.sin(u * Math.PI) * 0.35;
+      sway += dir * Math.sin(u * Math.PI) * 0.15;
     }
-    // 花粉：往後縮一下（後座力）
+    // 花粉：先往上伸長、身體後仰蓄力，再往前一縮把花粉「噗」出去
     if (a.shootT > 0) {
       const u = 1 - a.shootT / ANIM.shoot;
-      lean -= Math.sin(u * Math.PI) * 0.25;
+      if (u < 0.45) {
+        const k = u / 0.45;
+        sy *= 1 + 0.22 * k;
+        sx *= 1 - 0.1 * k;
+        lean -= 0.3 * k;
+      } else {
+        const k = (u - 0.45) / 0.55;
+        const snap = Math.sin(k * Math.PI);
+        sy *= 1 + 0.22 * (1 - k) - 0.12 * snap;
+        sx *= 1 - 0.1 * (1 - k) + 0.16 * snap;
+        lean += -0.3 * (1 - k) + 0.35 * snap;
+      }
     }
-    // 旋風：轉一整圈，先快後慢
+    // 旋風：跳起來轉兩圈，花瓣張開（變扁變寬），落地時壓一下
     if (a.spinT > 0) {
       const u = 1 - a.spinT / ANIM.spin;
-      spin = (1 - (1 - u) * (1 - u)) * Math.PI * 2;
-      y += Math.sin(u * Math.PI) * 0.25;
+      spin = (1 - Math.pow(1 - u, 2.2)) * Math.PI * 4;
+      y += Math.sin(Math.min(1, u / 0.85) * Math.PI) * 0.45;
+      const flare = Math.sin(u * Math.PI);
+      sx *= 1 + 0.28 * flare;
+      sy *= 1 - 0.14 * flare;
+      lean = 0;
+      sway = 0;
     }
     // 被打：壓扁再彈回，往後仰
     if (a.hitT > 0) {
@@ -868,6 +924,12 @@ export class Scene {
       const ready = !st.occupiedBy && state.tick >= cd;
 
       if (node.glow) node.glow.emissiveIntensity = ready ? 0.9 : 0.05;
+      if (node.area) {
+        // 能答題時圈圈亮起並輕輕脈動；冷卻或有人在答時變淡
+        const pulse = 0.5 + 0.5 * Math.sin(state.tick * 0.15);
+        node.area.disk.opacity = ready ? 0.14 + pulse * 0.1 : 0.05;
+        node.area.edge.opacity = ready ? 0.65 + pulse * 0.3 : 0.2;
+      }
       node.root.position.y = ready ? Math.sin(state.tick * 0.08) * 0.06 : 0;
     }
   }
@@ -949,6 +1011,24 @@ export class Scene {
     // 俯角讓實際範圍是梯形，這裡取近似值就夠用了。
     this.viewHalfW = dist * hHalf;
     this.viewHalfD = dist * vHalf;
+  }
+
+  /**
+   * 某個角色頭頂在畫面上的位置（CSS 像素），給 HUD 標示第一名用。
+   * 用畫面上補間過的位置，標籤才不會一頓一頓。
+   */
+  playerScreenPos(p) {
+    const a = this.playerMeshes.get(p.id)?.anim;
+    const x = a?.rx ?? p.x;
+    const z = a?.rz ?? p.z;
+    const lift = HP_BAR.lift * (currentRadius(p) / BASE_RADIUS) + 0.5;
+    this._proj ??= new THREE.Vector3();
+    const v = this._proj.set(x, lift, z).project(this.camera);
+    return {
+      x: ((v.x + 1) / 2) * this.canvas.clientWidth,
+      y: ((1 - v.y) / 2) * this.canvas.clientHeight,
+      behind: v.z > 1,
+    };
   }
 
   /** 螢幕座標轉地面座標，用來做滑鼠瞄準 */

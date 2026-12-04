@@ -239,6 +239,83 @@ export class Hud {
       playable && !!shotAim(state, self));
   }
 
+  /**
+   * 第一名在哪。
+   * 第一名在畫面外：畫面邊緣出現一個箭頭指過去；在畫面內：頭上一個「第 1 名」標籤。
+   * 自己就是第一名、或大家都還沒有球根時不顯示。
+   * @param {(p: object) => {x: number, y: number, behind: boolean}} project 世界 → 畫面
+   */
+  updateLeader(state, selfId, project) {
+    const el = $('leader-mark');
+    const top = leaderboard(state)[0];
+    const leader = top && state.players.find((p) => p.id === top.id);
+    if (!leader || leader.id === selfId || !leader.alive || top.bulbs === 0 ||
+        state.status !== 'running') {
+      el.classList.add('hidden');
+      return;
+    }
+
+    const W = innerWidth;
+    const H = innerHeight;
+    const pos = project(leader);
+    const label = `第 1 名 ${leader.name} · ${top.bulbs}`;
+    if ($('leader-name').textContent !== label) $('leader-name').textContent = label;
+    el.classList.remove('hidden');
+
+    // 邊界留給上方的計時列與排行榜、下方的按鍵
+    const inset = { l: 70, r: 70, t: 76, b: 40 };
+    const inside = !pos.behind && pos.x > inset.l && pos.x < W - inset.r &&
+      pos.y > inset.t && pos.y < H - inset.b;
+
+    el.classList.toggle('onscreen', inside);
+    if (inside) {
+      el.style.transform = `translate(${pos.x}px, ${pos.y - 14}px) translate(-50%, -100%)`;
+      return;
+    }
+
+    // 從畫面中心往第一名的方向畫一條線，停在內縮的邊框上
+    const cx = W / 2;
+    const cy = H / 2;
+    let dx = pos.x - cx;
+    let dy = pos.y - cy;
+    if (pos.behind) {
+      dx = -dx;
+      dy = -dy;
+    }
+    const hw = W / 2 - inset.l;
+    const hh = H / 2 - inset.t;
+    const k = Math.min(hw / Math.max(1e-6, Math.abs(dx)), hh / Math.max(1e-6, Math.abs(dy)));
+    let x = cx + dx * k;
+    const y = cy + dy * k;
+    // 手機右下角是攻擊鍵群（右上是排行榜）：箭頭落在按鍵那一區時，改放在按鍵的左邊
+    if (document.body.classList.contains('touch')) {
+      const zone = this.buttonZone();
+      const half = el.offsetWidth / 2;
+      if (zone && x + half > zone.left - 12 && y > zone.top - 16) x = zone.left - 12 - half;
+    }
+    const deg = (Math.atan2(dy, dx) * 180) / Math.PI + 90; // 箭頭預設朝上
+    el.style.setProperty('--rot', `${deg.toFixed(0)}deg`);
+    el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+  }
+
+  /** 手機攻擊鍵群佔用的範圍（取所有按鈕的外框聯集），螢幕尺寸變了才重算 */
+  buttonZone() {
+    const key = `${innerWidth}x${innerHeight}`;
+    if (this.zoneKey !== key) {
+      this.zoneKey = key;
+      let left = Infinity;
+      let top = Infinity;
+      for (const b of document.querySelectorAll('#touch-ui button')) {
+        const r = b.getBoundingClientRect();
+        if (r.width === 0) continue;
+        left = Math.min(left, r.left);
+        top = Math.min(top, r.top);
+      }
+      this.zone = Number.isFinite(left) ? { left, top } : null;
+    }
+    return this.zone;
+  }
+
   updateMove(el, state, readyAt, cooldown, hasTarget) {
     if (!el) return;
     const left = Math.max(0, readyAt - state.tick);
@@ -477,7 +554,7 @@ export function renderIntro() {
       icon: 'grow',
       title: '撿球根長大',
       body: '走過地上的球根就會撿起來：身體變大、血變多。' +
-        `被擊倒會掉一半球根，${sec(PLAYER.respawnTicks)} 秒後重生。`,
+        `被擊倒會掉${dropText(PLAYER.bulbDropRatio)}的球根，${sec(PLAYER.respawnTicks)} 秒後重生。`,
     },
     {
       icon: 'fight',
@@ -508,8 +585,16 @@ export function renderIntro() {
     .join('');
 
   $('intro-touch').innerHTML =
-    '<b>左半邊拖曳</b>移動 · 右下角：<b>揮擊</b>、<b>旋風</b>、<b>花粉</b>、<b>答題</b> · 拿到的技能在左下角點一下發動';
+    '<b>左半邊拖曳</b>移動 · 右下角：<b>揮擊</b>、<b>旋風</b>、<b>花粉</b>、<b>答題</b> · 拿到的技能出現在花粉鍵左邊，點一下發動';
   $('intro-desk').innerHTML =
     '<b>WASD</b> 移動 · <b>滑鼠</b>瞄準 · <b>左鍵</b>揮擊 · <b>右鍵</b>花粉彈 · <b>Q</b> 旋風 · ' +
     '<b>E</b> 答題 · <b>1/2/3</b> 技能';
+}
+
+/** 掉落比例的白話說法 */
+function dropText(r) {
+  if (Math.abs(r - 1 / 3) < 0.01) return '三分之一';
+  if (Math.abs(r - 0.5) < 0.01) return '一半';
+  if (Math.abs(r - 0.25) < 0.01) return '四分之一';
+  return `${Math.round(r * 100)}%`;
 }

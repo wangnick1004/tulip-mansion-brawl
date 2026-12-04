@@ -607,7 +607,7 @@ function kill(state, attacker, target) {
   target.stats.deaths++;
   attacker.stats.kills++;
 
-  // 掉落一半球根
+  // 掉落一部分球根（PLAYER.bulbDropRatio）
   const dropped = Math.floor(target.bulbs * PLAYER.bulbDropRatio);
   target.bulbs -= dropped;
   for (let i = 0; i < dropped; i++) {

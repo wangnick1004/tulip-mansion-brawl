@@ -76,8 +76,11 @@ export const PLAYER = {
   /** 重生後的無敵保護 1.5 秒 [D] */
   spawnProtectTicks: Math.round(1.5 * TICK_RATE),
 
-  /** 擊倒時掉落身上球根的比例 */
-  bulbDropRatio: 0.5, // [D]
+  /**
+   * 擊倒時掉落身上球根的比例 [D]
+   * 實機回饋：死掉懲罰太重，改成只掉三分之一（原本一半）。
+   */
+  bulbDropRatio: 1 / 3,
 };
 
 /**
@@ -126,8 +129,11 @@ export const BULB = {
 export const QUIZ = {
   /** 問答台數量 */
   stationCount: 4,
-  /** 站上問答台的互動半徑 [D] */
-  interactRadius: 1.6,
+  /**
+   * 站上問答台的互動半徑 [D]
+   * 實機回饋「答題區加大兩倍」：1.6 → 3.2。地上畫了一圈，圈內就能按答題。
+   */
+  interactRadius: 3.2,
   /** 答題時限 15 秒 */
   answerTicks: 15 * TICK_RATE,
   /** 答錯後該問答台對該玩家的冷卻 20 秒 */
