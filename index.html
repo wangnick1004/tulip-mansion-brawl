@@ -31,6 +31,16 @@
       </div>
     </div>
 
+    <!-- 短暫提示，例如「電腦 3 正在這台答題」 -->
+    <div id="toast" class="hidden" role="status" aria-live="polite"></div>
+
+    <!-- 被擊倒時的倒數 -->
+    <div id="down-banner" class="hidden" role="status">
+      <div class="big">被擊倒了</div>
+      <div><span id="down-count">3</span> 秒後重生</div>
+      <div class="sub">身上一半的球根散落在原地</div>
+    </div>
+
     <!-- 直式時建議轉橫 -->
     <div id="rotate-hint" class="hidden">橫著拿視野比較廣</div>
 
@@ -54,13 +64,19 @@
       </div>
     </div>
 
-    <!-- 答錯解說 -->
-    <div id="explain" class="overlay hidden">
+    <!--
+      答錯解說。
+
+      不是全螢幕的遮罩：先前它蓋住整個畫面六秒半，搖桿與攻擊鍵全部按不到，
+      電腦卻照打不誤。現在它只是一張卡，搖桿區與動作鍵區保持可操作，點卡片就關。
+    -->
+    <div id="explain" class="hidden" role="dialog" aria-label="答錯解說">
       <div class="panel">
         <h3 id="explain-title"></h3>
         <p id="explain-answer"></p>
         <p id="explain-body"></p>
         <p id="explain-ref" class="ref"></p>
+        <p class="dismiss">點一下關閉 · 一局結束時會再列出所有答錯的題目</p>
       </div>
     </div>
 
@@ -75,11 +91,14 @@
     <!-- 結算 -->
     <div id="result" class="overlay hidden">
       <div class="panel wide">
-        <h2>一局結束</h2>
+        <!-- 按鈕放在最上面並固定住：手機橫放時，放在最後會被推到一千多像素以外 -->
+        <div class="result-head">
+          <h2>一局結束</h2>
+          <button id="again">再來一局</button>
+        </div>
         <ol id="final-board"></ol>
         <h3>這一局答錯的題目</h3>
         <div id="final-mistakes"></div>
-        <button id="again">再來一局</button>
       </div>
     </div>
 

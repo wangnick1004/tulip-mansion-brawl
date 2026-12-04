@@ -7,7 +7,7 @@
 
 import { Match } from './sim/match.js';
 import { Scene } from './render/scene.js';
-import { Hud } from './render/hud.js';
+import { Hud, interactBlockReason } from './render/hud.js';
 import { InputController } from './input/keyboard.js';
 import { TouchController, isTouchDevice } from './input/touch.js';
 import { DT } from './sim/constants.js';
@@ -46,6 +46,16 @@ const hud = new Hud({
   },
   onRestart: () => startMatch(),
 });
+
+/*
+ * iOS Safari 從 iOS 10 起不理會 viewport 的 user-scalable=no（為了無障礙），
+ * 所以連點攻擊鍵會觸發「點兩下放大」，兩指誤觸會整頁縮放，遊戲畫面就跑掉了。
+ * CSS 的 touch-action 擋住大部分情況，這裡再把 Safari 專有的手勢事件擋掉。
+ */
+for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+  document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+}
+document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
 
 if (touchMode) {
   document.getElementById('touch-ui').classList.remove('hidden');
@@ -117,6 +127,12 @@ function frame(now) {
       accumulator -= DT;
 
       const cmd = input.poll(self, self?.loadout.actives ?? []);
+
+      // 按了答題卻不會成功時，告訴玩家為什麼（模擬核心只會安靜地忽略）
+      if (cmd.interact && self) {
+        const why = interactBlockReason(state, self);
+        if (why) hud.toast(why);
+      }
       if (override.answer !== null) {
         cmd.answer = override.answer;
         override.answer = null;
@@ -166,6 +182,8 @@ function handleEvents(state) {
  */
 function buzz(ms) {
   if (!touchMode) return;
+  // 使用者還沒碰過畫面時瀏覽器會拒絕震動並在 console 報錯（例如開場站著被打）
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
   navigator.vibrate?.(ms);
 }
 

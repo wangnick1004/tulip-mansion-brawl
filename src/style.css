@@ -15,6 +15,13 @@
 
 html {
   height: 100%;
+  /*
+   * manipulation：允許點擊與捲動，但關掉「點兩下放大」與縮放手勢。
+   * iOS Safari 不理會 viewport 的 user-scalable=no，連點攻擊鍵就會把畫面放大，
+   * 這一行加上 main.js 擋 gesturestart，才真正把縮放關掉。
+   */
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
 }
 
 /*
@@ -34,6 +41,11 @@ body {
   color: var(--ink);
   font-family: "Noto Sans TC", "PingFang TC", "Hiragino Sans", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
+  /* 長按不要跳出選字放大鏡與「拷貝」選單，那會在混戰中蓋住畫面 */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* 尺寸交給 CSS，Three.js 再依 canvas 實際的盒子大小設定渲染尺寸 */
@@ -176,7 +188,31 @@ body {
 .panel.wide {
   max-width: 760px;
   max-height: 84vh;
+  max-height: 88dvh;
   overflow-y: auto;
+  padding-top: 0;
+}
+
+/* 結算標題列固定在面板頂端，「再來一局」任何時候都按得到 */
+.result-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 0 10px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.result-head h2 {
+  margin: 0;
+}
+
+.result-head #again {
+  margin-top: 0;
 }
 
 .quizmeta {
@@ -278,10 +314,141 @@ body {
   margin-top: 5px;
 }
 
+/*
+ * 答錯解說是一張浮在上方的卡片，不是遮罩。
+ * 外層不吃觸控，只有卡片本身能點（點了就關），搖桿與動作鍵照常可用。
+ */
+#explain {
+  position: fixed;
+  left: 50%;
+  top: calc(12px + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  width: min(600px, calc(100% - 24px));
+  z-index: 9;
+  pointer-events: none;
+  animation: card-in 0.18s ease-out;
+}
+
+#explain.hidden {
+  display: none;
+}
+
+#explain .panel {
+  pointer-events: auto;
+  width: 100%;
+  max-width: none;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  border-color: rgba(224, 116, 95, 0.55);
+  cursor: pointer;
+}
+
+#explain .dismiss {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  opacity: 0.8;
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
 #explain h3 {
   margin: 0 0 12px;
   color: var(--bad);
   font-size: 18px;
+}
+
+/* 短暫提示：畫面中下方，不擋操作 */
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  max-width: min(420px, 70vw);
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(20, 15, 12, 0.9);
+  border: 1px solid rgba(232, 184, 75, 0.5);
+  color: var(--ink);
+  font-size: 13.5px;
+  text-align: center;
+  pointer-events: none;
+  z-index: 8;
+}
+
+#toast.hidden {
+  display: none;
+}
+
+#toast.show {
+  animation: toast-in 0.18s ease-out;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* 被擊倒：正中央的倒數，不吃觸控 */
+#down-banner {
+  position: fixed;
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  padding: 14px 22px;
+  border-radius: 12px;
+  background: rgba(20, 15, 12, 0.78);
+  border: 1px solid rgba(224, 116, 95, 0.5);
+  color: var(--muted);
+  font-size: 13px;
+  pointer-events: none;
+  z-index: 7;
+}
+
+#down-banner.hidden {
+  display: none;
+}
+
+#down-banner .big {
+  color: var(--bad);
+  font-size: 22px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+#down-count {
+  color: var(--ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cardchip .cd {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.cardchip .cd:empty {
+  display: none;
+}
+
+.cardchip.passive {
+  opacity: 0.75;
 }
 
 #explain p {
@@ -655,6 +822,15 @@ body.touch #cards {
     min-height: 0;
   }
 
+  /*
+   * 觸控時選項至少 42px 高。先前橫放只有 32px，比拇指能穩定點中的大小
+   * （約 44 點）小一截，很容易點到隔壁的答案——在答題遊戲裡這是致命的。
+   */
+  body.touch .opt,
+  body.touch .cardopt {
+    min-height: 42px;
+  }
+
   .cardopt {
     padding: clamp(7px, 1.5dvh, 13px) 12px;
     min-height: 0;
@@ -686,9 +862,28 @@ body.touch #cards {
   }
 
   #again {
-    width: 100%;
-    padding: clamp(9px, 2dvh, 14px);
-    min-height: 0;
+    padding: clamp(9px, 2dvh, 12px) 18px;
+    min-height: 42px;
+    flex-shrink: 0;
+  }
+
+  .result-head {
+    padding: clamp(10px, 2.4dvh, 16px) 0 clamp(6px, 1.4dvh, 10px);
+  }
+
+  .result-head h2 {
+    font-size: clamp(16px, 4.4dvh, 22px);
+  }
+
+  #explain .panel {
+    max-height: 64dvh;
+    overflow-y: auto;
+  }
+
+  #toast {
+    bottom: auto;
+    top: calc(50px + env(safe-area-inset-top));
+    font-size: 12.5px;
   }
 }
 
@@ -708,4 +903,14 @@ body.touch #cards {
   #quiz-options {
     grid-template-columns: 1fr 1fr;
   }
+}
+
+#down-banner > div {
+  white-space: nowrap;
+}
+
+#down-banner .sub {
+  margin-top: 2px;
+  font-size: 12px;
+  opacity: 0.85;
 }

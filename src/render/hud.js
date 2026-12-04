@@ -13,7 +13,7 @@ import {
   currentRadius,
 } from '../sim/simulation.js';
 import { CARDS_BY_ID } from '../sim/cards.js';
-import { TICK_RATE, QUIZ, PLAYER } from '../sim/constants.js';
+import { TICK_RATE, QUIZ } from '../sim/constants.js';
 import { hasTargetInArc } from './effects.js';
 
 const $ = (id) => document.getElementById(id);
@@ -36,8 +36,40 @@ export class Hud {
     this.shownQuestionId = null;
     this.shownPickCount = -1;
     this.explainTimer = null;
+    this.toastTimer = null;
+
+    /** 上一次畫出來的內容摘要；沒變就不重建 DOM */
+    this.cardsKey = '';
+    this.boardKey = '';
 
     $('again').addEventListener('click', () => this.h.onRestart());
+
+    /*
+     * 技能晶片用「事件委派」：監聽外層容器，而不是每個晶片各綁一次。
+     *
+     * 先前每一幀都把晶片整個重建，手指按下去的那個元素下一幀就被換掉，
+     * 所以 .pressed 的按壓效果永遠看不到——這正是「按鈕沒有手感」的一部分。
+     * 現在晶片只在內容改變時重建，監聽器綁在不會消失的容器上。
+     */
+    const cards = $('cards');
+    cards.addEventListener('pointerdown', (ev) => {
+      const chip = ev.target.closest('.cardchip[data-id]');
+      if (!chip) return;
+      ev.preventDefault();
+      chip.classList.add('pressed');
+      navigator.vibrate?.(10);
+      this.h.onUseCard?.(chip.dataset.id);
+    });
+    const release = (ev) => ev.target.closest?.('.cardchip')?.classList.remove('pressed');
+    for (const type of ['pointerup', 'pointercancel', 'pointerleave', 'pointerout']) {
+      cards.addEventListener(type, release);
+    }
+
+    // 解說視窗點一下就關，不必等它自己消失
+    $('explain').addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      this.hideExplain();
+    });
 
     // 鍵盤也能答題與選卡（1–4）
     addEventListener('keydown', (e) => {
@@ -61,9 +93,17 @@ export class Hud {
 
     // 狀態提示
     const notes = [];
-    if (!self.alive) notes.push(`重生中 ${Math.ceil((self.respawnAt - state.tick) / TICK_RATE)}s`);
     if (isInfected(state, self)) notes.push('已感染：攻擊力下降');
     $('status').textContent = notes.join(' · ');
+
+    // 被擊倒時畫面正中央要看得到，角落的小字在混戰中不會有人注意
+    const down = !self.alive && state.status === 'running';
+    const banner = $('down-banner');
+    banner.classList.toggle('hidden', !down);
+    if (down) {
+      const left = Math.max(1, Math.ceil((self.respawnAt - state.tick) / TICK_RATE));
+      $('down-count').textContent = left;
+    }
 
     this.updateLeaderboard(state, selfId);
     this.updateCards(state, self);
@@ -94,6 +134,11 @@ export class Hud {
       }
     }
 
+    // 每幀都重建八行 DOM 在手機上是白白的負擔；內容沒變就跳過
+    const key = rows.map(({ row, rank }) => `${rank}${row.id}:${row.bulbs}:${row.correct}`).join('|');
+    if (key === this.boardKey) return;
+    this.boardKey = key;
+
     const el = $('leaderboard');
     el.innerHTML = '';
     for (const { row, rank } of rows) {
@@ -111,45 +156,51 @@ export class Hud {
 
   updateCards(state, self) {
     const el = $('cards');
-    el.innerHTML = '';
-
     const actives = self.loadout.actives;
-    actives.forEach((a, i) => {
-      const card = CARDS_BY_ID.get(a.id);
-      const readyAt = self.activeReadyAt[a.id] ?? 0;
-      const cooling = state.tick < readyAt;
 
-      const div = document.createElement('div');
-      div.className = 'cardchip' + (cooling ? ' cooling' : '');
-      const left = cooling ? Math.ceil((readyAt - state.tick) / TICK_RATE) : null;
-      div.innerHTML =
-        `<span class="key">${i + 1}</span>${card.name}` +
-        (a.stacks > 1 ? ` ×${a.stacks}` : '') +
-        (cooling ? `<br><small>${left}s</small>` : '');
-
-      // 手機沒有數字鍵，所以晶片本身就是技能鍵
-      div.addEventListener('pointerdown', (ev) => {
-        ev.preventDefault();
-        div.classList.add('pressed');
-        navigator.vibrate?.(10);
-        this.h.onUseCard?.(a.id);
-      });
-      const release = () => div.classList.remove('pressed');
-      div.addEventListener('pointerup', release);
-      div.addEventListener('pointercancel', release);
-      div.addEventListener('pointerleave', release);
-
-      el.appendChild(div);
+    // 只有「擁有哪些卡、各幾層」改變時才重建；冷卻秒數就地更新
+    const passives = Object.entries(self.cards).filter(([id]) => {
+      const c = CARDS_BY_ID.get(id);
+      return c && c.kind === 'passive';
     });
+    const key =
+      actives.map((a) => `${a.id}x${a.stacks}`).join(',') +
+      '/' +
+      passives.map(([id, n]) => `${id}x${n}`).join(',');
 
-    // 被動卡也顯示出來，讓玩家知道自己拿了什麼
-    for (const [id, n] of Object.entries(self.cards)) {
-      const card = CARDS_BY_ID.get(id);
-      if (!card || card.kind !== 'passive') continue;
-      const div = document.createElement('div');
-      div.className = 'cardchip';
-      div.innerHTML = `${card.name}${n > 1 ? ` ×${n}` : ''}`;
-      el.appendChild(div);
+    if (key !== this.cardsKey) {
+      this.cardsKey = key;
+      el.innerHTML = '';
+
+      actives.forEach((a, i) => {
+        const card = CARDS_BY_ID.get(a.id);
+        const div = document.createElement('div');
+        div.className = 'cardchip active';
+        div.dataset.id = a.id;
+        div.innerHTML =
+          `<span class="key">${i + 1}</span>${card.name}` +
+          (a.stacks > 1 ? ` ×${a.stacks}` : '') +
+          `<small class="cd"></small>`;
+        el.appendChild(div);
+      });
+
+      // 被動卡也顯示出來，讓玩家知道自己拿了什麼
+      for (const [id, n] of passives) {
+        const card = CARDS_BY_ID.get(id);
+        const div = document.createElement('div');
+        div.className = 'cardchip passive';
+        div.textContent = `${card.name}${n > 1 ? ` ×${n}` : ''}`;
+        el.appendChild(div);
+      }
+    }
+
+    for (const chip of el.querySelectorAll('.cardchip[data-id]')) {
+      const readyAt = self.activeReadyAt[chip.dataset.id] ?? 0;
+      const cooling = state.tick < readyAt;
+      chip.classList.toggle('cooling', cooling);
+      const cd = chip.querySelector('.cd');
+      const text = cooling ? `${Math.ceil((readyAt - state.tick) / TICK_RATE)}s` : '';
+      if (cd.textContent !== text) cd.textContent = text;
     }
   }
 
@@ -166,23 +217,29 @@ export class Hud {
 
     const playable = self.alive && !self.quiz && state.status === 'running';
 
-    const range = PLAYER.attackRange + self.loadout.rangeBonus;
-    const canHit = playable && hasTargetInArc(state, self, range);
+    const canHit = playable && hasTargetInArc(state, self);
     attack.classList.toggle('ready', canHit);
 
-    let canQuiz = false;
-    if (playable) {
-      const reach = QUIZ.interactRadius + currentRadius(self);
-      for (const s of state.stations) {
-        if (s.occupiedBy) continue;
-        if (state.tick < (s.cooldown.get(self.id) ?? 0)) continue;
-        if (Math.hypot(s.x - self.x, s.z - self.z) <= reach) {
-          canQuiz = true;
-          break;
-        }
-      }
-    }
+    const canQuiz = playable && interactBlockReason(state, self) === null;
     interact.classList.toggle('ready', canQuiz);
+  }
+
+  /**
+   * 短暫的提示文字。
+   *
+   * 試玩時最常見的困惑是「按了答題沒反應」：其實是電腦剛好先站上去，
+   * 或這台還在冷卻。模擬核心會安靜地忽略這個指令，畫面就必須說明原因。
+   */
+  toast(text) {
+    const el = $('toast');
+    el.textContent = text;
+    el.classList.remove('hidden');
+    // 重新觸發淡入動畫
+    el.classList.remove('show');
+    void el.offsetWidth;
+    el.classList.add('show');
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => el.classList.add('hidden'), 1800);
   }
 
   updateQuiz(state, self) {
@@ -268,7 +325,17 @@ export class Hud {
 
     $('explain').classList.remove('hidden');
     clearTimeout(this.explainTimer);
-    this.explainTimer = setTimeout(() => $('explain').classList.add('hidden'), 6500);
+
+    // 停留時間跟著字數走：短的解說不必卡六秒，長的也要讓人讀得完。
+    // 點一下就能提早關掉，所以寧可給長一點。
+    const chars = q.explain.length + q.options[q.answer].length;
+    const ms = Math.min(14000, Math.max(5000, 2500 + chars * 70));
+    this.explainTimer = setTimeout(() => this.hideExplain(), ms);
+  }
+
+  hideExplain() {
+    clearTimeout(this.explainTimer);
+    $('explain').classList.add('hidden');
   }
 
   showResult(state, selfId) {
@@ -312,12 +379,50 @@ export class Hud {
 
   reset() {
     $('result').classList.add('hidden');
-    $('explain').classList.add('hidden');
+    this.hideExplain();
+    $('down-banner').classList.add('hidden');
+    $('toast').classList.add('hidden');
+    this.cardsKey = '';
+    this.boardKey = '';
     $('quiz').classList.add('hidden');
     $('pick').classList.add('hidden');
     this.shownQuestionId = null;
     this.shownPickCount = -1;
   }
+}
+
+/**
+ * 現在按「答題」會不會成功；不會的話回傳給玩家看的原因，會的話回傳 null。
+ *
+ * 條件與 simulation.js 的 stepStationInteract 一致：在互動範圍內、沒人佔用、不在冷卻中。
+ * 範圍內有多台時，只要有一台可用就算可以。
+ */
+export function interactBlockReason(state, self) {
+  if (!self.alive) return '被擊倒時不能答題';
+  if (self.quiz) return null;
+
+  const q = self.queue;
+  if (q && q.basicAt >= q.basic.length && q.advancedAt >= q.advanced.length) {
+    return '這一局的題目你都答過了';
+  }
+
+  const reach = QUIZ.interactRadius + currentRadius(self);
+  let nearest = null;
+  for (const s of state.stations) {
+    const d = Math.hypot(s.x - self.x, s.z - self.z);
+    if (d > reach) continue;
+    if (!s.occupiedBy && state.tick >= (s.cooldown.get(self.id) ?? 0)) return null;
+    if (!nearest || d < nearest.d) nearest = { s, d };
+  }
+
+  if (!nearest) return '先走到發亮的問答台旁邊';
+  const { s } = nearest;
+  if (s.occupiedBy) {
+    const who = state.players.find((p) => p.id === s.occupiedBy);
+    return `${who?.name ?? '有人'} 正在這台答題`;
+  }
+  const left = Math.ceil(((s.cooldown.get(self.id) ?? 0) - state.tick) / TICK_RATE);
+  return `這台還要等 ${left} 秒才能再答`;
 }
 
 export { QUIZ };

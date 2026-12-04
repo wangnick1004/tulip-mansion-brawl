@@ -40,6 +40,27 @@ const STREAK_COLOR = 0xf4efe6;
 /** 角色模型的基礎碰撞半徑，用來換算縮放 */
 const BASE_RADIUS = 0.55;
 
+/*
+ * 血條。
+ *
+ * 試玩後發現畫面上完全沒有血量：玩家不知道自己快被打倒，也看不出哪個對手
+ * 只剩一口氣，打或逃都無從判斷。血條是畫在 3D 場景裡的平面，跟著角色走，
+ * 並且朝向鏡頭（俯角固定，所以只要轉一次）。
+ *
+ * 自己的血條永遠顯示；對手只在受過傷時顯示，滿血時不顯示，避免八條血條把畫面塞滿。
+ */
+const HP_BAR = {
+  width: 2.1,
+  height: 0.32,
+  /** 血條離地高度，會再乘上角色的縮放 */
+  lift: 2.5,
+  self: 0xe8b84b,
+  enemy: 0xe0745f,
+  low: 0xff4a3d,
+  /** 低於這個比例時改用警示色 */
+  lowRatio: 0.3,
+};
+
 /**
  * 相機取景。
  *
@@ -89,6 +110,7 @@ export class Scene {
     this.models = {};
     /** playerId -> { root, materials } */
     this.playerMeshes = new Map();
+    this.buildHpBarResources();
     /** 球根與蚜蟲各自的 InstancedMesh 陣列（每種材質一個） */
     this.bulbInstances = [];
     this.aphidInstances = [];
@@ -271,6 +293,56 @@ export class Scene {
     });
   }
 
+  /** 血條共用的幾何與材質：八個玩家共用，不各自建立 */
+  buildHpBarResources() {
+    const tilt = THREE.MathUtils.degToRad(CAMERA.tiltDeg);
+
+    this.hpBgGeo = new THREE.PlaneGeometry(HP_BAR.width + 0.08, HP_BAR.height + 0.08);
+    // 填充條以左緣為原點，縮放 x 就是血量比例
+    this.hpFillGeo = new THREE.PlaneGeometry(HP_BAR.width, HP_BAR.height);
+    this.hpFillGeo.translate(HP_BAR.width / 2, 0, 0);
+
+    const base = { transparent: true, depthTest: false, depthWrite: false };
+    this.hpBgMat = new THREE.MeshBasicMaterial({ ...base, color: 0x140f0c, opacity: 0.75 });
+    this.hpMats = {
+      self: new THREE.MeshBasicMaterial({ ...base, color: HP_BAR.self }),
+      enemy: new THREE.MeshBasicMaterial({ ...base, color: HP_BAR.enemy }),
+      low: new THREE.MeshBasicMaterial({ ...base, color: HP_BAR.low }),
+    };
+    this.hpTilt = -tilt;
+  }
+
+  createHpBar() {
+    const group = new THREE.Group();
+    group.rotation.x = this.hpTilt; // 面向鏡頭
+
+    const bg = new THREE.Mesh(this.hpBgGeo, this.hpBgMat);
+    bg.renderOrder = 20;
+    const fill = new THREE.Mesh(this.hpFillGeo, this.hpMats.enemy);
+    fill.position.set(-HP_BAR.width / 2, 0, 0.001);
+    fill.renderOrder = 21;
+
+    group.add(bg, fill);
+    group.visible = false;
+    this.scene.add(group);
+    return { group, fill };
+  }
+
+  syncHpBar(entry, p, isSelf) {
+    const bar = entry.hp;
+    const max = Math.max(1, p.maxHp);
+    const ratio = THREE.MathUtils.clamp(p.hp / max, 0, 1);
+
+    bar.group.visible = p.alive && (isSelf || ratio < 0.999);
+    if (!bar.group.visible) return;
+
+    const scale = currentRadius(p) / BASE_RADIUS;
+    bar.group.position.set(p.x, HP_BAR.lift * scale, p.z);
+    bar.fill.scale.x = Math.max(0.001, ratio);
+    bar.fill.material =
+      ratio <= HP_BAR.lowRatio ? this.hpMats.low : isSelf ? this.hpMats.self : this.hpMats.enemy;
+  }
+
   /**
    * 擬人化鬱金香。
    *
@@ -332,7 +404,7 @@ export class Scene {
     this.effects.updateAim(state, self);
     this.shakeOffset = this.effects.update(dt);
 
-    this.syncPlayers(state);
+    this.syncPlayers(state, selfId);
     this.syncInstances(this.bulbInstances, state.bulbs, (b) => {
       this._dummy.position.set(b.x, 0, b.z);
       this._dummy.rotation.set(0, 0, 0);
@@ -349,14 +421,16 @@ export class Scene {
     this.syncCamera(state, selfId);
   }
 
-  syncPlayers(state) {
+  syncPlayers(state, selfId) {
     for (const p of state.players) {
       let entry = this.playerMeshes.get(p.id);
       if (!entry) {
         entry = this.createPlayerMesh(p);
+        entry.hp = this.createHpBar();
         this.playerMeshes.set(p.id, entry);
       }
 
+      this.syncHpBar(entry, p, p.id === selfId);
       entry.root.visible = p.alive;
       if (!p.alive) continue;
 

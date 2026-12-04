@@ -16,9 +16,34 @@
 
 import * as THREE from 'three';
 import { PLAYER, TICK_RATE } from '../sim/constants.js';
+import { attackReach, canHit } from '../sim/simulation.js';
 
 /** 攻擊扇形的半角（弧度），由判定用的 cos 閾值反推 */
 const HALF_ARC = Math.acos(PLAYER.attackArcCos);
+
+/*
+ * 特效的形狀全部共用、只建立一次。
+ *
+ * 八個玩家每 0.45 秒就可能揮一次，每次都 new 一個幾何體，等於每秒上傳十幾個
+ * 新的頂點緩衝到 GPU 再丟掉。在手機上這種小額配置累積起來會造成卡頓，
+ * 所以形狀共用，每個特效只帶自己的材質（顏色與透明度各自不同）。
+ */
+let SWING_GEO = null;
+let RING_GEO = null;
+function swingGeometry() {
+  if (!SWING_GEO) {
+    SWING_GEO = new THREE.RingGeometry(0.3, 1, 24, 1, -HALF_ARC, HALF_ARC * 2);
+    SWING_GEO.rotateX(-Math.PI / 2);
+  }
+  return SWING_GEO;
+}
+function ringGeometry() {
+  if (!RING_GEO) {
+    RING_GEO = new THREE.RingGeometry(0.72, 1, 24);
+    RING_GEO.rotateX(-Math.PI / 2);
+  }
+  return RING_GEO;
+}
 
 const COLOR = {
   idle: 0x8fa9c4,     // 範圍內沒有敵人
@@ -90,7 +115,9 @@ export class Effects {
     this.aimEdge.visible = show;
     if (!show) return;
 
-    const range = PLAYER.attackRange + self.loadout.rangeBonus;
+    // 扇形畫到「自己身體邊緣往外能打多遠」：對手的身體一碰到扇形就打得到。
+    // 半徑與判定都來自 simulation.js，不在這裡另算。
+    const range = attackReach(self);
 
     for (const mesh of [this.aim, this.aimEdge]) {
       mesh.position.set(self.x, 0.06, self.z);
@@ -101,17 +128,13 @@ export class Effects {
 
     // 冷卻中就淡一點，玩家看得出還不能打
     const cooling = state.tick < self.attackReadyAt;
-    const inRange = this.hasTargetInArc(state, self, range);
+    const inRange = hasTargetInArc(state, self);
     const color = inRange ? COLOR.ready : COLOR.idle;
 
     this.aimMat.color.setHex(color);
     this.aimEdgeMat.color.setHex(color);
     this.aimMat.opacity = cooling ? 0.1 : inRange ? 0.3 : 0.2;
     this.aimEdgeMat.opacity = cooling ? 0.3 : inRange ? 0.95 : 0.6;
-  }
-
-  hasTargetInArc(state, self, range) {
-    return hasTargetInArc(state, self, range);
   }
 
   /* ── 短暫特效 ── */
@@ -149,10 +172,9 @@ export class Effects {
   swing(state, e) {
     const p = state.players.find((x) => x.id === e.playerId);
     if (!p) return;
-    const range = PLAYER.attackRange + p.loadout.rangeBonus;
+    const range = attackReach(p);
 
-    const geo = new THREE.RingGeometry(0.3, 1, 24, 1, -HALF_ARC, HALF_ARC * 2);
-    geo.rotateX(-Math.PI / 2);
+    const geo = swingGeometry();
     const mat = new THREE.MeshBasicMaterial({
       color: e.hit ? COLOR.hit : COLOR.swing,
       transparent: true,
@@ -189,8 +211,7 @@ export class Effects {
 
   /** 通用的擴散圓環 */
   pulse(x, z, size, color, ttl = 0.35) {
-    const geo = new THREE.RingGeometry(0.72, 1, 24);
-    geo.rotateX(-Math.PI / 2);
+    const geo = ringGeometry();
     const mat = new THREE.MeshBasicMaterial({
       color,
       transparent: true,
@@ -218,7 +239,6 @@ export class Effects {
 
       if (t >= 1) {
         this.scene.remove(fx.mesh);
-        fx.mesh.geometry.dispose();
         fx.mat.dispose();
         this.active.splice(i, 1);
         continue;
@@ -245,7 +265,6 @@ export class Effects {
   reset() {
     for (const fx of this.active) {
       this.scene.remove(fx.mesh);
-      fx.mesh.geometry.dispose();
       fx.mat.dispose();
     }
     this.active.length = 0;
@@ -259,20 +278,10 @@ export class Effects {
  * HUD 也用這個：攻擊鍵在真的打得到人的時候才亮起來，
  * 這是「不知道怎麼攻擊」最直接的解法。
  */
-export function hasTargetInArc(state, self, range) {
+/** 現在按攻擊，有沒有人會被打到（與模擬核心的判定完全相同） */
+export function hasTargetInArc(state, self) {
   for (const t of state.players) {
-    if (t.id === self.id || !t.alive || t.quiz) continue;
-    if (state.tick < t.invulnUntil) continue;
-
-    const dx = t.x - self.x;
-    const dz = t.z - self.z;
-    const d = Math.hypot(dx, dz);
-    if (d > range + 1.2) continue;
-    if (d > 1e-6) {
-      const dot = (dx / d) * self.ax + (dz / d) * self.az;
-      if (dot < PLAYER.attackArcCos) continue;
-    }
-    return true;
+    if (canHit(state, self, t)) return true;
   }
   return false;
 }

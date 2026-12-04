@@ -324,24 +324,10 @@ function stepAttack(state, p, cmd) {
 
   p.attackReadyAt = state.tick + PLAYER.attackCooldownTicks;
 
-  const range = PLAYER.attackRange + p.loadout.rangeBonus + currentRadius(p);
   let hitSomething = false;
 
   for (const t of state.players) {
-    if (t.id === p.id || !t.alive || t.quiz) continue;
-    if (state.tick < t.invulnUntil) continue;
-
-    const dx = t.x - p.x;
-    const dz = t.z - p.z;
-    const d = Math.hypot(dx, dz);
-    if (d > range + currentRadius(t)) continue;
-
-    // 扇形判定
-    if (d > 1e-6) {
-      const dot = (dx / d) * p.ax + (dz / d) * p.az;
-      if (dot < PLAYER.attackArcCos) continue;
-    }
-
+    if (!canHit(state, p, t)) continue;
     applyDamage(state, p, t);
     hitSomething = true;
   }
@@ -351,6 +337,40 @@ function stepAttack(state, p, cmd) {
   if (hitSomething && p.loadout.onHitSpeedTicks > 0) {
     p.speedBoostUntil = state.tick + p.loadout.onHitSpeedTicks;
   }
+}
+
+/**
+ * 攻擊者「本體邊緣」往外能打多遠。
+ *
+ * 畫面上的攻擊扇形就畫這個半徑：對手的身體只要碰到扇形，就打得到。
+ * 判定本身再加上對手的半徑（見 canHit），兩者是同一件事的兩種說法。
+ */
+export function attackReach(p) {
+  return PLAYER.attackRange + p.loadout.rangeBonus + currentRadius(p);
+}
+
+/**
+ * 這一下打不打得到 t。
+ *
+ * 模擬核心與畫面（攻擊扇形變色、攻擊鍵發亮）共用這一個函式。
+ * 先前畫面自己寫了一份近似公式（固定加 1.2），玩家長大之後就會出現
+ * 「按鈕說打不到，其實打得到」。判定只能有一份，這是那次的教訓。
+ */
+export function canHit(state, p, t) {
+  if (t.id === p.id || !t.alive || t.quiz) return false;
+  if (state.tick < t.invulnUntil) return false;
+
+  const dx = t.x - p.x;
+  const dz = t.z - p.z;
+  const d = Math.hypot(dx, dz);
+  if (d > attackReach(p) + currentRadius(t)) return false;
+
+  // 扇形判定：兩者幾乎重疊時一律算打中
+  if (d > 1e-6) {
+    const dot = (dx / d) * p.ax + (dz / d) * p.az;
+    if (dot < PLAYER.attackArcCos) return false;
+  }
+  return true;
 }
 
 function applyDamage(state, attacker, target) {
