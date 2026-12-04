@@ -12,7 +12,7 @@ import {
   isInfected,
   currentRadius,
 } from '../sim/simulation.js';
-import { CARDS_BY_ID } from '../sim/cards.js';
+import { CARDS_BY_ID, describeCard } from '../sim/cards.js';
 import { TICK_RATE, QUIZ } from '../sim/constants.js';
 import { hasTargetInArc } from './effects.js';
 
@@ -180,6 +180,7 @@ export class Hud {
         div.innerHTML =
           `<span class="key">${i + 1}</span>${card.name}` +
           (a.stacks > 1 ? ` ×${a.stacks}` : '') +
+          `<small class="what">${describeCard(card).short}</small>` +
           `<small class="cd"></small>`;
         el.appendChild(div);
       });
@@ -189,7 +190,9 @@ export class Hud {
         const card = CARDS_BY_ID.get(id);
         const div = document.createElement('div');
         div.className = 'cardchip passive';
-        div.textContent = `${card.name}${n > 1 ? ` ×${n}` : ''}`;
+        div.innerHTML =
+          `${card.name}${n > 1 ? ` ×${n}` : ''}` +
+          `<small class="what">${describeCard(card).short}</small>`;
         el.appendChild(div);
       }
     }
@@ -299,10 +302,17 @@ export class Hud {
         quiz.choices.forEach((card, i) => {
           const btn = document.createElement('button');
           btn.className = 'cardopt';
+          const d = describeCard(card);
           const rare = card.rarity === 'rare' ? '<span class="rare">稀有</span>' : '';
+          const kind = `<span class="kind ${card.kind}">${card.kind === 'active' ? '主動' : '被動'}</span>`;
+          const owned = self.cards[card.id] ?? 0;
+          const stack = owned > 0 ? `<span class="owned">已有 ${owned} 層</span>` : '';
+          // 先講「這張卡做什麼」，再講背後的知識：實機回饋是看不懂技能有什麼用
           btn.innerHTML =
-            `<div class="name"><span class="num">${i + 1}</span> ${card.name}${rare}</div>` +
-            `<div class="know">${card.knowledge}</div>` +
+            `<div class="name"><span class="num">${i + 1}</span>${card.name}${kind}${rare}${stack}</div>` +
+            `<div class="effect">${d.effect}</div>` +
+            `<div class="howto">${d.howTo}</div>` +
+            `<div class="know"><span class="lbl">為什麼</span>${card.knowledge}</div>` +
             `<div class="know ref">出處 ${card.ref}（證據等級 ${card.evidence}）</div>`;
           btn.addEventListener('click', () => this.h.onPick(i));
           box.appendChild(btn);

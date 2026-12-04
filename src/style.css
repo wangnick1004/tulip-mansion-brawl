@@ -314,6 +314,46 @@ body {
   margin-top: 5px;
 }
 
+/* 選卡：先講效果（大、亮），再講怎麼用，最後才是背後的知識 */
+.cardopt .name .kind,
+.cardopt .name .rare,
+.cardopt .name .owned {
+  display: inline-block;
+  white-space: nowrap;
+}
+.cardopt .name .kind {
+  font-size: 11px;
+  font-weight: 600;
+  margin-left: 7px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(242, 233, 223, 0.12);
+}
+.cardopt .name .kind.active { background: rgba(232, 184, 75, 0.25); color: var(--accent); }
+.cardopt .name .owned { font-size: 11px; color: var(--muted); margin-left: 7px; font-weight: 400; }
+.cardopt .num { color: var(--accent); margin-right: 7px; }
+.cardopt .effect {
+  font-size: 14.5px;
+  line-height: 1.5;
+  margin-top: 6px;
+  color: var(--ink);
+}
+.cardopt .howto { font-size: 11.5px; color: var(--accent); margin-top: 4px; }
+.cardopt .know .lbl {
+  font-size: 10.5px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 0 4px;
+  margin-right: 5px;
+}
+.cardchip .what {
+  display: block;
+  font-size: 10px;
+  font-weight: 400;
+  opacity: 0.75;
+  line-height: 1.2;
+}
+
 /*
  * 答錯解說是一張浮在上方的卡片，不是遮罩。
  * 外層不吃觸控，只有卡片本身能點（點了就關），搖桿與動作鍵照常可用。
@@ -846,6 +886,7 @@ body.touch #cards {
     margin-top: 3px;
   }
 
+
   #explain h3 {
     font-size: clamp(14px, 3.6dvh, 18px);
     margin-bottom: clamp(6px, 1.4dvh, 12px);
@@ -913,4 +954,39 @@ body.touch #cards {
   margin-top: 2px;
   font-size: 12px;
   opacity: 0.85;
+}
+
+/* 「加入主畫面」教學只在 iPhone 的 Safari 裡顯示 */
+#touch-hint .tip {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 0.9em;
+}
+
+#touch-hint .tip.hidden {
+  display: none;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  /* 橫放矮螢幕：三張卡並排，知識只留兩行，效果一定完整顯示 */
+  #pick-options {
+    display: grid;
+    grid-template-columns: none;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    align-items: stretch;
+  }
+  .cardopt .effect {
+    font-size: clamp(11.5px, 3dvh, 14px);
+    margin-top: 3px;
+  }
+  .cardopt .howto { font-size: clamp(10px, 2.3dvh, 11.5px); margin-top: 2px; }
+  .cardopt .know {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  .cardopt .know.ref { display: none; }
 }

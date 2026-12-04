@@ -677,7 +677,7 @@ function stepQuiz(state, p, cmd) {
       p.maxHp = newMax;
 
       quiz.phase = 'picking';
-      quiz.endsAt = state.tick + QUIZ.pickTicks;
+      quiz.endsAt = QUIZ.pickTicks == null ? Infinity : state.tick + QUIZ.pickTicks;
       quiz.choices = drawCardChoices(state.rng, quiz.tier, QUIZ.cardChoices, p.cards);
       quiz.lastResult = { correct: true, questionId: q.id };
 

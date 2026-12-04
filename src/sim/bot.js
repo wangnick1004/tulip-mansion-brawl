@@ -9,8 +9,8 @@
  * 這是教學設計的選擇：讓認真答題的真人能明顯勝出。
  */
 
-import { emptyCommand, currentRadius, isInfected } from './simulation.js';
-import { BOT, QUIZ, PLAYER, TICK_RATE } from './constants.js';
+import { emptyCommand, currentRadius, isInfected, attackReach } from './simulation.js';
+import { BOT, QUIZ, TICK_RATE } from './constants.js';
 import { CARDS_BY_ID } from './cards.js';
 import { QUIZ_STATIONS } from './arena.js';
 
@@ -225,7 +225,7 @@ function chaseTarget(state, p, bot, cmd) {
   cmd.ax = d > 1e-6 ? dx / d : 0;
   cmd.az = d > 1e-6 ? dz / d : 1;
 
-  const range = PLAYER.attackRange + p.loadout.rangeBonus + currentRadius(p) + currentRadius(t);
+  const range = attackReach(p) + currentRadius(t);
   if (d <= range) {
     cmd.attack = true;
     // 停下來打，不要穿過去

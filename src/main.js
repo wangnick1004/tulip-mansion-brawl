@@ -11,6 +11,7 @@ import { Hud, interactBlockReason } from './render/hud.js';
 import { InputController } from './input/keyboard.js';
 import { TouchController, isTouchDevice } from './input/touch.js';
 import { DT } from './sim/constants.js';
+import { CARDS_BY_ID, describeCard } from './sim/cards.js';
 import questionBank from '../data/questions.json';
 
 const SELF_ID = 'you';
@@ -65,10 +66,53 @@ if (touchMode) {
   addEventListener('orientationchange', updateRotateHint);
 }
 
+/* ── 全螢幕 ──
+ *
+ * 實機回饋：「瀏覽器玩視野只有這麼大」。手機瀏覽器的網址列與分頁列會吃掉大半高度。
+ *  - iPhone：Safari 不開放網頁全螢幕，唯一的辦法是「加入主畫面」後從圖示開啟。
+ *    所以在 Safari 裡玩時，開場提示多一行教學（最多提示三次，不一直嘮叨）。
+ *  - Android：可以用 Fullscreen API，第一次觸碰畫面時直接進入全螢幕。
+ */
+const isIOS =
+  /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone =
+  navigator.standalone === true ||
+  matchMedia('(display-mode: standalone)').matches ||
+  matchMedia('(display-mode: fullscreen)').matches;
+
+function maybeShowHomeScreenTip() {
+  const tip = document.getElementById('a2hs-tip');
+  if (!tip) return;
+  let shown = 0;
+  try {
+    shown = Number(localStorage.getItem('a2hsTipShown') ?? 0);
+  } catch {
+    // 私密瀏覽可能不能用 localStorage，那就每次都提示
+  }
+  const show = touchMode && isIOS && !isStandalone && shown < 3;
+  tip.classList.toggle('hidden', !show);
+  if (show) {
+    try {
+      localStorage.setItem('a2hsTipShown', String(shown + 1));
+    } catch {
+      /* 同上 */
+    }
+  }
+}
+
+if (touchMode && !isIOS && !isStandalone && document.fullscreenEnabled) {
+  const enterFullscreen = () => {
+    document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {});
+  };
+  addEventListener('touchend', enterFullscreen, { once: true });
+}
+
 /** 開場的操作提示，6 秒後淡出 */
 let hintTimers = [];
 function showTouchHint() {
   const el = document.getElementById('touch-hint');
+  maybeShowHomeScreenTip();
   for (const t of hintTimers) clearTimeout(t);
   hintTimers = [];
 
@@ -90,6 +134,8 @@ function startMatch(seed = Math.floor(Math.random() * 1e9)) {
     questions,
     humans: [{ id: SELF_ID, name: '你' }],
   });
+  // 只在開發模式掛出來，方便在瀏覽器裡直接測試選卡等畫面；正式版不會有
+  if (import.meta.env.DEV) window.__match = match;
   if (!input) {
     input = touchMode
       ? new TouchController(canvas, {
@@ -166,6 +212,11 @@ function handleEvents(state) {
     if (e.type === 'quiz_wrong' && e.playerId === SELF_ID) {
       // 答錯一定要看到解說與出處，這是學習的核心
       hud.showExplain(state, e.questionId, e.chosen, e.timedOut);
+    }
+    // 自己發動技能時，用一句話說它做了什麼（實機回饋：不知道技能有什麼用）
+    if (e.type === 'active' && e.playerId === SELF_ID) {
+      const card = CARDS_BY_ID.get(e.cardId);
+      if (card) hud.toast(`${card.name}：${describeCard(card).short}`);
     }
     // 自己打中人或被打時，手機震一下
     if (e.type === 'hit' && (e.attackerId === SELF_ID || e.targetId === SELF_ID)) {

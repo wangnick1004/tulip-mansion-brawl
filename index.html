@@ -2,8 +2,23 @@
 <html lang="zh-Hant">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <!-- viewport-fit=cover：讓畫面延伸到瀏海與圓角下，HUD 再用 safe-area 內距避開 -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <title>鬱金香豪宅大亂鬥</title>
+
+    <!--
+      「加入主畫面」後以全螢幕開啟。
+      iPhone 的 Safari 不允許網頁自己進入全螢幕，網址列與分頁列會一直佔掉畫面——
+      實機試玩時橫放只剩三百點左右高。從主畫面開啟就沒有瀏覽器的列。
+    -->
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="鬱金香大亂鬥" />
+    <meta name="theme-color" content="#1a1410" />
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
@@ -49,6 +64,7 @@
       <div>左半邊<b>拖曳</b>移動</div>
       <div>腳下<b>扇形</b>內的對手才打得到</div>
       <div>走到發亮的台子按<b>答題</b>換技能</div>
+      <div id="a2hs-tip" class="tip hidden">Safari：<b>分享</b> →「<b>加入主畫面</b>」可以全螢幕玩</div>
     </div>
 
     <!-- 答題視窗 -->

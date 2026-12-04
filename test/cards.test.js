@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CARDS, CARDS_BY_ID, drawCardChoices, computeLoadout } from '../src/sim/cards.js';
+import { CARDS, CARDS_BY_ID, drawCardChoices, computeLoadout, describeCard } from '../src/sim/cards.js';
+import { LOW_HP_RATIO } from '../src/sim/constants.js';
 import { keepBestCard } from '../src/sim/simulation.js';
 import { Rng } from '../src/sim/rng.js';
 
@@ -32,8 +33,35 @@ test('噴藥煙霧刻意設計成弱效且不防感染', () => {
 test('computeLoadout 累加被動加成', () => {
   const loadout = computeLoadout({ dag_bridge: 2 });
   const card = CARDS_BY_ID.get('dag_bridge');
-  assert.equal(loadout.damageBonus, card.damageBonus * 2);
   assert.equal(loadout.rangeBonus, card.rangeBonus * 2);
+  // DAG 橋接只加範圍：一張卡一個效果，玩家才看得懂
+  assert.equal(loadout.damageBonus, 0);
+});
+
+test('每張卡都有白話的效果說明與使用方式', () => {
+  for (const c of CARDS) {
+    const d = describeCard(c);
+    assert.ok(d.effect && d.effect.length >= 6, `${c.id} 缺少效果說明`);
+    assert.ok(d.short && d.short.length <= 12, `${c.id} 的短說明太長：${d.short}`);
+    assert.match(d.howTo, c.kind === 'active' ? /主動/ : /被動/);
+    assert.ok(!/undefined|NaN/.test(d.effect + d.short), `${c.id} 的說明有未定義的數值：${d.effect}`);
+  }
+});
+
+test('效果說明的數字來自卡片資料', () => {
+  const net = CARDS_BY_ID.get('aphid_net');
+  assert.ok(describeCard(net).effect.includes(String(net.durationTicks / 20)));
+  assert.ok(describeCard(net).effect.includes(`${Math.round(net.damageReduction * 100)}%`));
+});
+
+test('拔除的門檻與血條變紅是同一個數字', () => {
+  const roguing = CARDS_BY_ID.get('roguing');
+  assert.equal(roguing.executeHpRatio, LOW_HP_RATIO);
+  assert.match(describeCard(roguing).effect, /血條變紅/);
+});
+
+test('噴藥煙霧的說明直接告訴玩家它刻意很弱', () => {
+  assert.match(describeCard('spray_smoke').effect, /刻意.*弱/);
 });
 
 test('computeLoadout 的速度加成多層只取最高，不相乘', () => {

@@ -8,7 +8,7 @@
  * ref 欄位對應 TBV_文獻回顧與研究框架.md 第 5 節的文獻編號。
  */
 
-import { TICK_RATE } from './constants.js';
+import { TICK_RATE, LOW_HP_RATIO, INFECTION } from './constants.js';
 
 /**
  * 卡片效果以資料描述，由 simulation.js 讀取套用。
@@ -35,10 +35,12 @@ export const CARDS = [
     rarity: 'common',
     kind: 'passive',
     maxStacks: 3,
-    /** 每層增加的攻擊範圍 */
-    rangeBonus: 0.35,
-    /** 每層增加的傷害 */
-    damageBonus: 3,
+    /**
+     * 每層增加的攻擊範圍。
+     * 先前同時加範圍與傷害，兩個效果混在一起說不清楚；改成只加範圍，
+     * 而且腳下的攻擊扇形會直接變長，拿到就看得見效果。
+     */
+    rangeBonus: 0.5,
     knowledge:
       '外殼蛋白的 DAG motif 與 HC-Pro 結合，是蚜蟲傳播的必要條件；突變會破壞傳播，但不影響病毒本身的感染力。',
     ref: 'P7, P10',
@@ -52,7 +54,7 @@ export const CARDS = [
     maxStacks: 3,
     /** 命中後的加速倍率與持續時間（刻意很短） */
     onHitSpeedMult: 1.5,
-    onHitSpeedTicks: Math.round(1.2 * TICK_RATE),
+    onHitSpeedTicks: 2 * TICK_RATE,
     knowledge: '非持續性傳播：病毒鬆散附著於口針，停留時間極短，所以效果很快就消失。',
     ref: 'P6',
     evidence: 'B',
@@ -96,9 +98,9 @@ export const CARDS = [
     rarity: 'rare',
     kind: 'passive',
     maxStacks: 2,
-    /** 對低血量目標的額外傷害倍率 */
-    executeHpRatio: 0.35,
-    executeDamageMult: 2.4,
+    /** 對「血條變紅」的目標傷害加倍；門檻與血條變色共用 LOW_HP_RATIO */
+    executeHpRatio: LOW_HP_RATIO,
+    executeDamageMult: 2,
     knowledge: '在網罩下徹底拔除病株，可以清除病毒——但前提是先擋住媒介，否則會不斷重新感染。',
     ref: 'R4',
     evidence: 'A',
@@ -136,6 +138,69 @@ export const CARDS = [
 ];
 
 export const CARDS_BY_ID = new Map(CARDS.map((c) => [c.id, c]));
+
+/* ───────────────────────── 給玩家看的效果說明 ─────────────────────────
+ *
+ * 實機回饋：「不曉得技能的能力有什麼用」。選卡畫面原本只有名稱和知識點，
+ * 卡片實際做什麼完全沒寫。這裡為每張卡寫一句白話的效果。
+ *
+ * 說明裡的數字一律從卡片資料讀，不手寫——改了數值，說明會自動跟著改，
+ * 不會出現「說明寫 4 秒，實際 3 秒」。
+ */
+
+const sec = (ticks) => {
+  const s = ticks / TICK_RATE;
+  return Number.isInteger(s) ? String(s) : s.toFixed(1);
+};
+const pct = (x) => `${Math.round(x * 100)}%`;
+
+const EFFECTS = {
+  stylet_thrust: (c) => ({
+    effect: '往面向的方向衝刺一段，用來追人或逃跑',
+    short: '衝刺！',
+  }),
+  dag_bridge: (c) => ({
+    effect: `攻擊範圍變大：腳下的扇形每層長 ${c.rangeBonus}（最多 ${c.maxStacks} 層）`,
+    short: '攻擊範圍變大',
+  }),
+  flash_transmit: (c) => ({
+    effect: `打中人之後 ${sec(c.onHitSpeedTicks)} 秒內跑得比較快（×${c.onHitSpeedMult}）`,
+    short: '打中後加速',
+  }),
+  aphid_net: (c) => ({
+    effect: `${sec(c.durationTicks)} 秒內受到的傷害減少 ${pct(c.damageReduction)}，蚜蟲也感染不了你`,
+    short: `${sec(c.durationTicks)} 秒內幾乎不受傷`,
+  }),
+  spray_smoke: (c) => ({
+    effect: `周圍的對手變慢一點點，持續 ${sec(c.durationTicks)} 秒。刻意做得很弱——噴藥擋不住 TBV`,
+    short: '周圍對手稍微變慢',
+  }),
+  roguing: (c) => ({
+    effect: `對血條變紅（剩不到 ${pct(c.executeHpRatio)}）的對手，傷害 ×${c.executeDamageMult}`,
+    short: '對殘血對手傷害加倍',
+  }),
+  latent_carrier: (c) => ({
+    effect: `隱身 ${sec(c.durationTicks)} 秒：電腦看不到你，不會追你`,
+    short: `隱身 ${sec(c.durationTicks)} 秒`,
+  }),
+  broken_bloom: (c) => ({
+    effect: `攻擊力 +${c.damageBonus}；打中會讓對手感染，對手的攻擊力 -${pct(1 - INFECTION.infectedDamageMult)}`,
+    short: '攻擊會傳染',
+  }),
+};
+
+/**
+ * 一張卡的白話說明。
+ * @returns {{ effect: string, short: string, howTo: string }}
+ */
+export function describeCard(card) {
+  const c = typeof card === 'string' ? CARDS_BY_ID.get(card) : card;
+  const text = EFFECTS[c.id](c);
+  return {
+    ...text,
+    howTo: c.kind === 'active' ? '主動：點右側的技能鈕發動' : '被動：拿到就一直有效',
+  };
+}
 
 /**
  * 依問答台等級抽出可選的卡。

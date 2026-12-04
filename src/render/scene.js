@@ -18,7 +18,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ARENA, ROOMS, WALLS, QUIZ_STATIONS } from '../sim/arena.js';
-import { BULB, INFECTION } from '../sim/constants.js';
+import { BULB, INFECTION, LOW_HP_RATIO } from '../sim/constants.js';
 import { currentRadius, showsSymptoms } from '../sim/simulation.js';
 import { loadModels, splitByMaterial, cloneWithMaterials } from './assets.js';
 import { Effects } from './effects.js';
@@ -58,7 +58,7 @@ const HP_BAR = {
   enemy: 0xe0745f,
   low: 0xff4a3d,
   /** 低於這個比例時改用警示色 */
-  lowRatio: 0.3,
+  lowRatio: LOW_HP_RATIO, // 與「拔除」的斬殺門檻同一個數字：血條變紅＝拔除打 2 倍
 };
 
 /**
@@ -75,15 +75,25 @@ const CAMERA = {
   fov: 48,
   /** 俯角，從水平算起 */
   tiltDeg: 56,
-  /** 希望看到的最小半寬（世界單位） */
-  minHalfWidth: 15,
-  /** 希望看到的最小半深 */
-  minHalfDepth: 11,
-  /** 距離上限：再遠角色就太小了 */
-  distMax: 34,
-  distMin: 16,
+  /**
+   * 畫面「短邊」要涵蓋的半徑（世界單位）。
+   *
+   * 先前是固定要看到半寬 15、半深 11，在手機上整個場地縮得很小。
+   * 實機回饋是「橫的玩視野太寬，角色太小」——手機 Safari 橫放時扣掉網址列與分頁列，
+   * 遊戲只剩三百點左右高，固定的世界範圍塞進去，一朵花只剩十幾個像素。
+   * 改成以短邊為準：不論直橫，短邊方向都看到大約 13 個單位，角色維持可辨識的大小。
+   */
+  halfShort: 6.5,
+  /**
+   * 每個世界單位最多佔幾個像素。大螢幕（桌機）用這個上限把視野放寬，
+   * 不會因為上面的規則把畫面拉得過近；實際效果約等於先前的桌機視野。
+   */
+  maxPxPerUnit: 36,
+  /** 角色長大時鏡頭跟著拉遠的比例：體型變兩倍，視野放寬 35% */
+  growZoom: 0.35,
+  distMax: 40,
+  distMin: 8,
 };
-
 export class Scene {
   constructor(canvas) {
     this.canvas = canvas;
@@ -501,6 +511,10 @@ export class Scene {
     const self = state.players.find((p) => p.id === selfId);
     if (!self) return;
 
+    // 長大後視野跟著放寬一點，否則大角色會塞滿畫面
+    const r = currentRadius(self);
+    if (Math.abs(r - (this.framedRadius ?? 0)) > 0.02) this.updateCameraFraming(r);
+
     const tx = clampToArena(self.x, ARENA.halfWidth, this.viewHalfW);
     const tz = clampToArena(self.z, ARENA.halfDepth, this.viewHalfD);
 
@@ -519,16 +533,19 @@ export class Scene {
    * 再夾在上下限之間。寬螢幕由深度決定，窄螢幕（手機直式）由寬度決定，
    * 而且通常會頂到上限。
    */
-  updateCameraFraming() {
+  updateCameraFraming(radius = BASE_RADIUS) {
     const aspect = this.camera.aspect;
     const vHalf = Math.tan(THREE.MathUtils.degToRad(CAMERA.fov) / 2);
     const hHalf = vHalf * aspect;
 
-    const needForWidth = CAMERA.minHalfWidth / hHalf;
-    const needForDepth = CAMERA.minHalfDepth / vHalf;
+    // 短邊要看到的半徑：手機用固定值；大螢幕依像素上限放寬
+    const shortPx = Math.min(this.canvas.clientWidth || 1, this.canvas.clientHeight || 1);
+    const growth = 1 + (radius / BASE_RADIUS - 1) * CAMERA.growZoom;
+    const halfShort = Math.max(CAMERA.halfShort, shortPx / 2 / CAMERA.maxPxPerUnit) * growth;
 
+    // 直式由寬度決定，橫式由高度決定
     const dist = THREE.MathUtils.clamp(
-      Math.max(needForWidth, needForDepth),
+      aspect < 1 ? halfShort / hHalf : halfShort / vHalf,
       CAMERA.distMin,
       CAMERA.distMax,
     );
@@ -536,6 +553,7 @@ export class Scene {
     const tilt = THREE.MathUtils.degToRad(CAMERA.tiltDeg);
     this.camHeight = dist * Math.sin(tilt);
     this.camBack = dist * Math.cos(tilt);
+    this.framedRadius = radius;
 
     // 畫面大約蓋到地面上多大一塊，用來夾制鏡頭不要照到場地外。
     // 俯角讓實際範圍是梯形，這裡取近似值就夠用了。
@@ -569,7 +587,7 @@ export class Scene {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.updateCameraFraming();
+    this.updateCameraFraming(this.framedRadius ?? BASE_RADIUS);
   }
 
   render() {

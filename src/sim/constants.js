@@ -19,6 +19,14 @@ export const MATCH_TICKS = MATCH_SECONDS * TICK_RATE;
 /** 房間固定 8 名角色，真人不足由電腦補滿 */
 export const ROOM_SIZE = 8;
 
+/**
+ * 「快倒下」的血量比例。
+ *
+ * 血條在這個比例以下轉紅，「拔除」卡也在這個比例以下傷害加倍——
+ * 兩者共用同一個數字，卡片說明才能寫成「對血條變紅的對手」，玩家一看就懂。
+ */
+export const LOW_HP_RATIO = 0.3;
+
 export const PLAYER = {
   /** 基礎血量上限 [D] */
   baseMaxHp: 100,
@@ -95,8 +103,15 @@ export const QUIZ = {
    * 直接給球根，才能讓「認真答題的人明顯勝出」這個教學目標成立。
    */
   bulbReward: { basic: 6, advanced: 11 },
-  /** 選卡的時限 [D] */
-  pickTicks: 10 * TICK_RATE,
+  /**
+   * 選卡的時限。null 表示不限時。
+   *
+   * 實機回饋：「選擇技能的時間太短」。卡片現在有效果說明與知識點，
+   * 十秒讀不完，所以取消時限。選卡期間玩家仍在問答台上、不會被攻擊，
+   * 但比賽時間照走，拖延只會少撿球根，不構成優勢。
+   * （第二版線上多人時要重新評估：佔住問答台會擋到別人。）
+   */
+  pickTicks: null,
 };
 
 /**

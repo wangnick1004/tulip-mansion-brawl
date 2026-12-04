@@ -265,6 +265,25 @@ test('答對可以選卡，選完就拿到卡', () => {
   assert.equal(p.stats.correct, 1);
 });
 
+test('選卡不限時：放著不選，卡片視窗也不會自己關掉', () => {
+  const s = solo();
+  const p = s.players[0];
+  startQuiz(s, p);
+
+  const q = s.questions.get(p.quiz.questionId);
+  runTicks(s, 1, () => ({ ...emptyCommand(), answer: p.quiz.order.indexOf(q.answer) }));
+  assert.equal(p.quiz.phase, 'picking');
+
+  // 等兩分鐘
+  runTicks(s, 120 * TICK_RATE);
+  assert.equal(p.quiz?.phase, 'picking', '選卡不該逾時');
+  assert.deepEqual(p.cards, {}, '沒選就不該自動拿卡');
+
+  runTicks(s, 1, () => ({ ...emptyCommand(), pick: 1 }));
+  assert.equal(p.quiz, null);
+  assert.equal(Object.keys(p.cards).length, 1);
+});
+
 test('答錯會記錄下來，並讓該問答台進入冷卻', () => {
   const s = solo();
   const p = s.players[0];
