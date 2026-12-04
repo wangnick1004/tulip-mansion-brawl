@@ -554,7 +554,7 @@ export function renderIntro() {
       icon: 'grow',
       title: '撿球根長大',
       body: '走過地上的球根就會撿起來：身體變大、血變多。' +
-        `被擊倒會掉${dropText(PLAYER.bulbDropRatio)}的球根，${sec(PLAYER.respawnTicks)} 秒後重生。`,
+        `被擊倒會掉${dropText(PLAYER.bulbDropRatio)}的球根，${sec(PLAYER.respawnTicks)} 秒後重生；主動技能會保留。`,
     },
     {
       icon: 'fight',

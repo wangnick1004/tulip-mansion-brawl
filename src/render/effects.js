@@ -273,7 +273,13 @@ export class Effects {
    * @param {string} selfId
    */
   handleEvents(state, selfId) {
+    const self = state.players.find((p) => p.id === selfId);
+    if (self) {
+      this.selfX = self.x;
+      this.selfZ = self.z;
+    }
     for (const e of state.events) {
+      this.trackStreaks(e, selfId);
       switch (e.type) {
         case 'attack':
           this.swing(state, e);
@@ -302,7 +308,53 @@ export class Effects {
         case 'pollen_end':
           this.pollenBurst(e);
           break;
+        case 'infected':
+          this.infectedBurst(state, e, selfId);
+          break;
       }
+    }
+  }
+
+  /** 被蚜蟲感染：綠色病毒顆粒爆開，頭上跳字 */
+  infectedBurst(state, e, selfId) {
+    const p = state.players.find((x) => x.id === e.playerId);
+    if (!p) return;
+    for (let i = 0; i < 18; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 1.5 + Math.random() * 2.5;
+      this.sparks.emit({
+        x: p.x, y: 1.5, z: p.z, vx: Math.cos(a) * sp, vy: 1 + Math.random() * 2.5, vz: Math.sin(a) * sp,
+        color: i % 3 ? 0x6cc04a : 0xd9f28a, size: 0.4, ttl: 0.6, gravity: 3, drag: 2,
+      });
+    }
+    this.pulse(p.x, p.z, 1.8, 0x6cc04a, 0.4);
+    // 白、黃品種不顯症狀，但還是要讓玩家知道自己帶原了
+    const text = e.symptomatic ? '感染！' : '隱性帶原';
+    if (p.id === selfId || Math.hypot(p.x - (this.selfX ?? p.x), p.z - (this.selfZ ?? p.z)) < 12) {
+      this.damageNumber(p.x, p.z, text, 'sick');
+    }
+  }
+
+  /**
+   * 連擊與連殺：只算自己的。1.6 秒內連續命中三次以上跳「連擊 ×N」，
+   * 6 秒內連續擊倒跳「雙殺」「三殺」。
+   */
+  trackStreaks(e, selfId) {
+    const now = performance.now() / 1000;
+    if (e.type === 'hit' && e.attackerId === selfId) {
+      this.combo = now < (this.comboUntil ?? 0) ? (this.combo ?? 0) + 1 : 1;
+      this.comboUntil = now + 1.6;
+      if (this.combo >= 3) this.damageNumber(e.x, e.z, `連擊 ×${this.combo}`, 'combo');
+    }
+    if (e.type === 'kill' && e.attackerId === selfId) {
+      this.multi = now < (this.multiUntil ?? 0) ? (this.multi ?? 0) + 1 : 1;
+      this.multiUntil = now + 6;
+      const names = { 2: '雙殺！', 3: '三殺！' };
+      if (this.multi >= 2) this.damageNumber(e.x, e.z, names[this.multi] ?? '無人能擋！', 'streak');
+    }
+    if (e.type === 'kill' && e.targetId === selfId) {
+      this.combo = 0;
+      this.multi = 0;
     }
   }
 
@@ -514,14 +566,14 @@ export class Effects {
     this._v = new THREE.Vector3();
   }
 
-  /** @param {'deal'|'hurt'|'other'|'ko'} kind */
+  /** @param {'deal'|'hurt'|'other'|'ko'|'sick'|'combo'|'streak'} kind */
   damageNumber(x, z, text, kind) {
     const d = this.numbers[this.numberCursor];
     this.numberCursor = (this.numberCursor + 1) % this.numbers.length;
     d.x = x;
     d.z = z;
     d.life = 0;
-    d.ttl = kind === 'ko' ? 1.1 : 0.75;
+    d.ttl = kind === 'ko' || kind === 'streak' || kind === 'sick' ? 1.2 : kind === 'combo' ? 0.9 : 0.75;
     d.dx = (Math.random() - 0.5) * 0.8;
     d.el.textContent = text;
     d.el.className = `dmg ${kind}`;

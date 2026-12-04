@@ -10,8 +10,9 @@ import { Scene } from './render/scene.js';
 import { Hud, interactBlockReason, renderIntro } from './render/hud.js';
 import { InputController } from './input/keyboard.js';
 import { TouchController, isTouchDevice } from './input/touch.js';
-import { DT, TICK_RATE, MATCH_TICKS } from './sim/constants.js';
+import { DT, TICK_RATE, MATCH_TICKS, LOW_HP_RATIO } from './sim/constants.js';
 import { Sfx } from './render/audio.js';
+import { Music } from './render/music.js';
 import { leaderboard } from './sim/simulation.js';
 import { CARDS_BY_ID, describeCard } from './sim/cards.js';
 import questionBank from '../data/questions.json';
@@ -34,6 +35,20 @@ soundBtn.addEventListener('click', () => {
   sfx.setEnabled(!sfx.enabled);
   renderSoundBtn();
 });
+/* ── 背景音樂 ── 🎵 單獨開關；🔇 會連音樂一起關 */
+const music = new Music();
+const musicBtn = document.getElementById('music');
+function renderMusicBtn() {
+  musicBtn.classList.toggle('off', !music.enabled);
+  musicBtn.setAttribute('aria-label', music.enabled ? '關閉音樂' : '開啟音樂');
+}
+renderMusicBtn();
+musicBtn.addEventListener('click', () => {
+  sfx.unlock();
+  music.setEnabled(!music.enabled);
+  renderMusicBtn();
+});
+const lowHp = document.getElementById('low-hp');
 addEventListener('pointerdown', () => sfx.unlock(), { once: true, capture: true });
 addEventListener('touchstart', () => sfx.unlock(), { once: true, capture: true, passive: true });
 const scene = new Scene(canvas);
@@ -240,6 +255,15 @@ function frame(now) {
     }
   }
 
+  // 背景音樂：進行中才播，最後 30 秒變緊張
+  if (sfx.ctx) {
+    music.attach(sfx.ctx, sfx.noise);
+    const left = (MATCH_TICKS - state.tick) / TICK_RATE;
+    music.update(state.status === 'running' && !paused && sfx.enabled && music.enabled, left <= 30);
+  }
+  // 血量低：畫面四周泛紅
+  lowHp.classList.toggle('on', !!self?.alive && state.status === 'running' && self.hp <= self.maxHp * LOW_HP_RATIO);
+
   scene.sync(match.state, SELF_ID, dt);
   hud.update(match.state, SELF_ID);
   hud.updateLeader(match.state, SELF_ID, (p) => scene.playerScreenPos(p));
@@ -251,7 +275,7 @@ function handleEvents(state) {
   // 揮擊、命中、擊倒的特效
   scene.effects.handleEvents(state, SELF_ID);
   // 角色動畫（揮擊前傾、旋風轉圈、被打閃紅、倒下、重生）
-  scene.onEvents(state);
+  scene.onEvents(state, SELF_ID);
   sfx.handleEvents(state, SELF_ID);
 
   // 最後十秒每秒滴答一聲
@@ -302,5 +326,7 @@ globalThis.__game = {
     return match.state;
   },
   scene,
+  music,
+  sfx,
   restart: startMatch,
 };

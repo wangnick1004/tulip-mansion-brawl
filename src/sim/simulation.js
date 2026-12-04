@@ -616,8 +616,8 @@ function kill(state, attacker, target) {
     spawnBulb(state, target.x + Math.cos(a) * r, target.z + Math.sin(a) * r, BULB.pickupDelayTicks);
   }
 
-  // 武器升級歸零，只保留一張最高階的卡（企劃書 4.4）
-  target.cards = keepBestCard(target.cards);
+  // 主動技能全部保留；被動升級歸零，只留一張最好的被動卡（企劃書 4.4，第九輪修改）
+  target.cards = keepCardsOnDeath(target.cards);
   target.loadout = computeLoadout(target.cards);
   target.activeUntil = {};
   target.activeReadyAt = {};
@@ -630,6 +630,23 @@ function kill(state, attacker, target) {
     x: target.x,
     z: target.z,
   });
+}
+
+/**
+ * 死亡後留下哪些卡：主動技能原封不動保留（辛苦答題拿到的技能鈕不會消失），
+ * 被動卡只留一張最好的、層數歸 1。
+ */
+export function keepCardsOnDeath(cards) {
+  const kept = {};
+  const passives = {};
+  for (const [id, n] of Object.entries(cards)) {
+    if (!n) continue;
+    const card = CARDS_BY_ID.get(id);
+    if (!card) continue;
+    if (card.kind === 'active') kept[id] = n;
+    else passives[id] = n;
+  }
+  return { ...kept, ...keepBestCard(passives) };
 }
 
 /** 只留一張最好的卡，層數歸 1 */

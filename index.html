@@ -31,6 +31,7 @@
         <div id="selfstat"><span id="bulbs">0</span> 球根</div>
         <div id="status"></div>
         <button id="sound" aria-label="音效">🔊</button>
+        <button id="music" aria-label="音樂">🎵</button>
         <button id="help" aria-label="遊戲說明">?</button>
       </div>
 
@@ -57,6 +58,7 @@
     </div>
 
     <!-- 第一名的位置 -->
+    <div id="low-hp"></div>
     <div id="leader-mark" class="hidden"><span class="arrow"></span><span id="leader-name"></span></div>
 
     <!-- 短暫提示，例如「電腦 3 正在這台答題」 -->
@@ -66,7 +68,7 @@
     <div id="down-banner" class="hidden" role="status">
       <div class="big">被擊倒了</div>
       <div><span id="down-count">3</span> 秒後重生</div>
-      <div class="sub">身上三分之一的球根散落在原地</div>
+      <div class="sub">身上三分之一的球根散落在原地，主動技能還在</div>
     </div>
 
     <!-- 直式時建議轉橫 -->

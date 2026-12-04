@@ -19,7 +19,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ARENA, ROOMS, WALLS, QUIZ_STATIONS } from '../sim/arena.js';
 import { BULB, INFECTION, LOW_HP_RATIO, QUIZ } from '../sim/constants.js';
-import { currentRadius, showsSymptoms } from '../sim/simulation.js';
+import { attackReach, currentRadius, isInfected, showsSymptoms } from '../sim/simulation.js';
 import { loadModels, splitByMaterial, cloneWithMaterials } from './assets.js';
 import { Effects, TULIP_HEX } from './effects.js';
 
@@ -61,7 +61,7 @@ const SHADOW = { half: 20 };
  * 角色動畫的時間長度（秒）。全部只是畫面效果，不影響判定。
  */
 const ANIM = {
-  attack: 0.26, // 揮擊：身體左右甩一下（每次換邊），像用花瓣掃過去
+  attack: 0.34, // 揮擊：莖伸長成鞭子甩過去（每次換邊）
   shoot: 0.32, // 花粉：往上一伸再「噗」地噴出去
   spin: 0.55, // 旋風：跳起來轉兩圈，花瓣張開
   hit: 0.2, // 被打：閃紅、壓扁
@@ -71,6 +71,50 @@ const ANIM = {
 
 /** 感染時斑駁條紋的顏色——花青素被抑制後露出的底色 */
 const STREAK_COLOR = 0xf4efe6;
+
+/** 打擊停頓（秒）：命中瞬間攻擊者與被打者一起定格，打擊才有重量 */
+const HITSTOP = { hit: 0.07, ko: 0.14 };
+
+/** 擊退：命中時被打者往後滑一小段（畫面效果，位置判定不變） */
+const KNOCKBACK = { speed: 5.5, decay: 12 };
+
+/** 莖鞭：幾節組成，越後面的節越晚跟上，甩起來才像鞭子 */
+const WHIP = { segments: 8, lag: 0.22, sweep: 1.25, height: 0.8 };
+
+/**
+ * 碎色條紋的著色器：沿著花瓣由上往下的羽毛狀火焰紋。
+ * 真實的鬱金香碎色病是花青素分布不均，露出白色或黃色的底，
+ * 呈現從花瓣邊緣往中間的「火焰」與「羽毛」狀條紋。
+ */
+const STREAK_VERT = `
+varying vec3 vPos;
+varying vec3 vNormal;
+void main() {
+  vPos = position;
+  vNormal = normalize(normalMatrix * normal);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const STREAK_FRAG = `
+uniform float uReveal;
+uniform float uOpacity;
+uniform float uTime;
+uniform vec3 uColor;
+varying vec3 vPos;
+varying vec3 vNormal;
+void main() {
+  float a = atan(vPos.x, vPos.z);
+  float h = clamp((vPos.y - 1.04) / 0.81, 0.0, 1.0);
+  // 粗火焰：從花瓣上緣往下伸，長短不一
+  float wave = sin(a * 6.0 + sin(h * 7.0 + a * 2.0) * 0.9);
+  float flame = smoothstep(0.15, 0.6, wave) * smoothstep(1.0 - uReveal * 1.1, 1.0 - uReveal * 0.6 + 0.15, h);
+  // 細羽毛紋
+  float feather = smoothstep(0.55, 0.95, sin(a * 23.0 + h * 6.0 + sin(a * 5.0) * 2.0));
+  float m = max(flame, feather * smoothstep(0.25, 0.7, h) * uReveal * 0.85);
+  if (m < 0.05) discard;
+  float light = 0.6 + 0.4 * max(0.0, dot(normalize(vNormal), normalize(vec3(0.3, 1.0, 0.5))));
+  float shimmer = 0.92 + 0.08 * sin(uTime * 3.0 + h * 8.0);
+  gl_FragColor = vec4(uColor * light * shimmer, m * uOpacity);
+}`;
 
 /** 角色模型的基礎碰撞半徑，用來換算縮放 */
 const BASE_RADIUS = 0.55;
@@ -586,7 +630,13 @@ export class Scene {
     const { root: model, materials } = cloneWithMaterials(this.models.tulip, ['Petal', 'PetalStreak']);
     if (materials.Petal) materials.Petal.color.setHex(hex);
     if (materials.PetalStreak) materials.PetalStreak.color.setHex(hex);
-    return this.wrapPlayer(model, materials.Petal ?? null, materials.PetalStreak ?? null, hex);
+    let head = null;
+    model.traverse((o) => {
+      if (o.isMesh && o.name === 'TulipHead_1') head = o;
+    });
+    const entry = this.wrapPlayer(model, materials.Petal ?? null, materials.PetalStreak ?? null, hex);
+    if (head) this.addStreakShell(entry, head);
+    return entry;
   }
 
   /**
@@ -603,7 +653,99 @@ export class Scene {
     const root = new THREE.Group();
     root.add(body);
     this.scene.add(root);
-    return { root, body, petal, streak, baseColor: hex, anim: newAnim() };
+    const whip = this.createWhip(hex);
+    root.add(whip.group);
+    return { root, body, petal, streak, whip, baseColor: hex, anim: newAnim() };
+  }
+
+  /**
+   * 碎色條紋外殼：把花瓣的幾何放大一點點，蓋上一層火焰紋。
+   * 感染時 uReveal 從 0 長到 1，條紋由花瓣上緣往下蔓延。
+   */
+  addStreakShell(entry, head) {
+    if (!this.streakGeo) {
+      this.streakGeo = head.geometry.clone().translate(0, -1.45, 0).scale(1.035, 1.02, 1.035).translate(0, 1.45, 0);
+    }
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: STREAK_VERT,
+      fragmentShader: STREAK_FRAG,
+      uniforms: {
+        uReveal: { value: 0 },
+        uOpacity: { value: 1 },
+        uTime: { value: 0 },
+        uColor: { value: new THREE.Color(0xfff8ec) },
+      },
+      transparent: true,
+      depthWrite: false,
+    });
+    const shell = new THREE.Mesh(this.streakGeo, mat);
+    shell.visible = false;
+    shell.renderOrder = 2;
+    head.parent.add(shell);
+    entry.shell = shell;
+  }
+
+  /**
+   * 莖鞭：揮擊時從腰部伸出一條長長的莖，末端是一顆同色的花苞，
+   * 伸到攻擊範圍的邊緣再甩過去——看得出「打得到多遠」。
+   */
+  createWhip(hex) {
+    if (!this.whipGeo) {
+      this.whipGeo = new THREE.CylinderGeometry(1, 1, 1, 6).rotateX(Math.PI / 2).translate(0, 0, 0.5);
+      this.whipMat = new THREE.MeshStandardMaterial({ color: 0x4f9a3a, roughness: 0.7 });
+      this.budGeo = new THREE.ConeGeometry(0.2, 0.42, 7).rotateX(Math.PI / 2);
+    }
+    const group = new THREE.Group();
+    group.position.y = WHIP.height;
+    group.visible = false;
+    const segs = [];
+    for (let i = 0; i < WHIP.segments; i++) {
+      const m = new THREE.Mesh(this.whipGeo, this.whipMat);
+      m.castShadow = true;
+      group.add(m);
+      segs.push(m);
+    }
+    const bud = new THREE.Mesh(this.budGeo, new THREE.MeshStandardMaterial({ color: hex, roughness: 0.5 }));
+    bud.castShadow = true;
+    group.add(bud);
+    return { group, segs, bud };
+  }
+
+  /** 每幀擺好莖鞭的每一節 */
+  animateWhip(entry, a, scale) {
+    const w = entry.whip;
+    if (!w) return;
+    const showing = a.attackT > 0 && a.spinT <= 0 && a.fallT <= 0;
+    w.group.visible = showing;
+    if (!showing) return;
+    const u = 1 - a.attackT / ANIM.attack;
+    const ease = (t) => {
+      const c = Math.min(1, Math.max(0, t));
+      return c * c * (3 - 2 * c);
+    };
+    // 伸出 → 停在最長 → 收回
+    const ext = u < 0.28 ? ease(u / 0.28) : u < 0.7 ? 1 : 1 - ease((u - 0.7) / 0.3);
+    const length = (Math.max(1, a.reach - 0.3) / scale) * ext;
+    const dir = a.swingDir || 1;
+    const sweep = (t) => dir * WHIP.sweep * (1 - 2 * ease((t - 0.12) / 0.5));
+    const n = w.segs.length;
+    const segLen = length / n;
+    let x = 0;
+    let z = 0.25;
+    let ang = 0;
+    for (let i = 0; i < n; i++) {
+      ang = sweep(u - (WHIP.lag * i) / n);
+      const r = 0.075 * (1 - (i / n) * 0.55);
+      const m = w.segs[i];
+      m.position.set(x, 0, z);
+      m.rotation.set(0, ang, 0);
+      m.scale.set(r, r, Math.max(0.001, segLen * 1.08));
+      x += Math.sin(ang) * segLen;
+      z += Math.cos(ang) * segLen;
+    }
+    w.bud.position.set(x, 0, z);
+    w.bud.rotation.set(0, ang, 0);
+    w.bud.scale.setScalar(0.6 + 0.6 * ext);
   }
 
   /** 模型載不進來時的方塊暫代版 */
@@ -664,7 +806,7 @@ export class Scene {
    * 角色動畫的觸發：模擬核心每個 tick 產生的事件（main.js 每 tick 呼叫一次，
    * 一幀跑多個 tick 時也不會漏掉）。
    */
-  onEvents(state) {
+  onEvents(state, selfId) {
     const anim = (id) => this.playerMeshes.get(id)?.anim;
     for (const e of state.events) {
       switch (e.type) {
@@ -688,7 +830,24 @@ export class Scene {
         }
         case 'hit': {
           const a = anim(e.targetId);
-          if (a) a.hitT = ANIM.hit;
+          const atk = state.players.find((p) => p.id === e.attackerId);
+          if (a) {
+            a.hitT = ANIM.hit;
+            // 擊退：往「離開攻擊者」的方向推一下，速度逐漸衰減
+            if (atk) {
+              const dx = e.x - atk.x;
+              const dz = e.z - atk.z;
+              const d = Math.hypot(dx, dz) || 1;
+              a.kbvx = (dx / d) * KNOCKBACK.speed;
+              a.kbvz = (dz / d) * KNOCKBACK.speed;
+            }
+          }
+          // 打擊停頓：只在和自己有關的命中定格，畫面才不會一直卡
+          if (e.attackerId === selfId || e.targetId === selfId) {
+            const aa = anim(e.attackerId);
+            if (a) a.stopT = Math.max(a.stopT, HITSTOP.hit);
+            if (aa) aa.stopT = Math.max(aa.stopT, HITSTOP.hit);
+          }
           break;
         }
         case 'kill': {
@@ -697,6 +856,16 @@ export class Scene {
             a.fallT = ANIM.fall;
             a.hitT = ANIM.hit;
           }
+          if (e.attackerId === selfId || e.targetId === selfId) {
+            const aa = anim(e.attackerId);
+            if (a) a.stopT = HITSTOP.ko;
+            if (aa) aa.stopT = HITSTOP.ko;
+          }
+          break;
+        }
+        case 'infected': {
+          const a = anim(e.playerId);
+          if (a) a.hitT = ANIM.hit;
           break;
         }
         case 'respawn': {
@@ -722,9 +891,22 @@ export class Scene {
         this.playerMeshes.set(p.id, entry);
       }
       const a = entry.anim;
-      for (const k of ['attackT', 'shootT', 'spinT', 'hitT', 'fallT', 'popT']) {
-        a[k] = Math.max(0, a[k] - dt);
+      // 打擊停頓：定格期間動畫時間不往前走
+      let adt = dt;
+      if (a.stopT > 0) {
+        a.stopT = Math.max(0, a.stopT - dt);
+        adt = 0;
       }
+      for (const k of ['attackT', 'shootT', 'spinT', 'hitT', 'fallT', 'popT']) {
+        a[k] = Math.max(0, a[k] - adt);
+      }
+      // 擊退位移：速度指數衰減，位移再慢慢回到 0（真正位置由模擬決定）
+      const kd = Math.exp(-dt * KNOCKBACK.decay);
+      a.kbx = (a.kbx + a.kbvx * adt) * Math.exp(-dt * 6);
+      a.kbz = (a.kbz + a.kbvz * adt) * Math.exp(-dt * 6);
+      a.kbvx *= kd;
+      a.kbvz *= kd;
+      a.reach = attackReach(p);
 
       /*
        * 平滑位置：模擬每秒只更新 20 次，畫面 60 fps 直接照抄會一頓一頓的。
@@ -759,14 +941,37 @@ export class Scene {
       if (!entry.root.visible) continue;
 
       const r = currentRadius(p);
-      entry.root.position.set(a.rx, 0, a.rz);
+      entry.root.position.set(a.rx + a.kbx, 0, a.rz + a.kbz);
       entry.root.scale.setScalar(r / BASE_RADIUS);
       entry.root.rotation.y = a.yaw;
 
-      this.animateBody(entry, a, now, falling, dt);
+      this.animateBody(entry, a, now, falling, a.stopT > 0 ? 0 : dt);
+      this.animateWhip(entry, a, r / BASE_RADIUS);
 
       // 斑駁花紋：白、黃品種不顯症狀（隱性帶原），所以這裡會是 false
       const sick = showsSymptoms(state, p);
+      // 條紋由花瓣上緣往下長出來（約 0.6 秒），痊癒時慢慢退掉
+      a.sick += ((sick ? 1 : 0) - a.sick) * (1 - Math.exp(-dt * (sick ? 4 : 2)));
+      if (entry.shell) {
+        entry.shell.visible = a.sick > 0.02;
+        const u = entry.shell.material.uniforms;
+        u.uReveal.value = a.sick;
+        u.uTime.value = now;
+      }
+      // 所有感染者頭上冒出綠色的病毒顆粒——包括不顯症狀的白、黃品種（隱性帶原）
+      if (p.alive && isInfected(state, p) && Math.random() < dt * 6) {
+        const ang = Math.random() * Math.PI * 2;
+        this.effects.sparks.emit({
+          x: a.rx + Math.cos(ang) * r * 0.8,
+          y: 1.9 * (r / BASE_RADIUS),
+          z: a.rz + Math.sin(ang) * r * 0.8,
+          vy: 1.2,
+          color: sick ? 0x6cc04a : 0xa8d86a,
+          size: 0.26,
+          ttl: 0.7,
+          drag: 1,
+        });
+      }
       if (entry.streak) {
         entry.streak.color.setHex(sick ? STREAK_COLOR : entry.baseColor);
       } else if (entry.petal) {
@@ -775,11 +980,12 @@ export class Scene {
       }
 
       // 被打：花瓣閃紅
+      // 被打：先閃白（最清楚的命中訊號），再轉紅淡出
       const flash = a.hitT / ANIM.hit;
       for (const mat of [entry.petal, entry.streak]) {
         if (!mat || !mat.emissive) continue;
-        mat.emissive.setHex(0xff3b3b);
-        mat.emissiveIntensity = flash * 0.85;
+        mat.emissive.setHex(flash > 0.6 ? 0xffffff : 0xff3b3b);
+        mat.emissiveIntensity = flash > 0.6 ? 1.1 : flash * 0.85;
       }
 
       // 答題中與無敵狀態：花朵半透明；倒下的最後一段淡出
@@ -791,6 +997,7 @@ export class Scene {
         mat.transparent = op < 1;
         mat.opacity = op;
       }
+      if (entry.shell) entry.shell.material.uniforms.uOpacity.value = (shielded ? 0.45 : 1) * fade;
     }
   }
 
@@ -1095,5 +1302,12 @@ function newAnim() {
     hitT: 0,
     fallT: 0,
     popT: 0,
+    stopT: 0,
+    kbx: 0,
+    kbz: 0,
+    kbvx: 0,
+    kbvz: 0,
+    reach: 3,
+    sick: 0,
   };
 }

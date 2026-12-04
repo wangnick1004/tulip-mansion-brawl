@@ -404,7 +404,7 @@ test('交易廳的問答台只出進階題', () => {
   assert.equal(q.difficulty, 'advanced');
 });
 
-test('死亡後武器歸零，只留一張最高階的卡', () => {
+test('死亡後主動技能全部保留，被動卡只留一張', () => {
   const s = createState({
     seed: 1,
     participants: [
@@ -419,12 +419,17 @@ test('死亡後武器歸零，只留一張最高階的卡', () => {
   a.x = 0; a.z = 0;
   b.x = 1.4; b.z = 0;
   b.hp = 1;
-  b.cards = { dag_bridge: 3, roguing: 1 };
+  b.cards = { dag_bridge: 3, roguing: 1, spray_smoke: 2, aphid_net: 1 };
 
   runTicks(s, 1, (p) => (p.id === 'a' ? { ...emptyCommand(), ax: 1, az: 0, attack: true } : emptyCommand()));
 
-  assert.equal(Object.keys(b.cards).length, 1, '應該只剩一張卡');
-  assert.equal(b.cards.roguing, 1, '應該留下稀有卡且層數歸 1');
+  assert.equal(b.alive, false);
+  assert.equal(b.cards.spray_smoke, 2, '主動技能要原封不動保留');
+  assert.equal(b.cards.aphid_net, 1, '主動技能要原封不動保留');
+  const passives = Object.keys(b.cards).filter((id) => !['spray_smoke', 'aphid_net'].includes(id));
+  assert.deepEqual(passives, ['roguing'], '被動卡只留一張稀有卡');
+  assert.equal(b.cards.roguing, 1, '層數歸 1');
+  assert.ok(b.loadout.actives.some((a) => a.id === 'spray_smoke'), '技能鈕還在');
 });
 
 /* ── 感染 ── */
