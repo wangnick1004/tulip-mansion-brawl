@@ -697,12 +697,18 @@ body {
  * 不能放左下：左半邊是搖桿區，移動時拇指會壓到晶片而誤放技能。
  * 右側是動作鍵區，技能鍵放在主攻擊鍵上方是手機遊戲的慣例。
  */
+/*
+ * 手機：技能晶片放在左上、計時列底下。
+ * 先前放在右下攻擊鍵群的上方，加了旋風、花粉兩顆鍵之後就被壓在按鈕底下（實機回饋）。
+ * 左邊雖然是搖桿區，但晶片是疊在畫面上的 DOM，點到晶片不會變成拖曳搖桿。
+ */
 body.touch #cards {
-  left: auto;
-  right: calc(22px + env(safe-area-inset-right));
-  bottom: calc(142px + env(safe-area-inset-bottom));
+  left: calc(12px + env(safe-area-inset-left));
+  right: auto;
+  top: calc(66px + env(safe-area-inset-top));
+  bottom: auto;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 6px;
 }
 
@@ -937,7 +943,7 @@ body.touch #cards {
 /* 橫放的手機很矮：答題視窗的字級已經由 dvh 自動縮放，這裡只調 HUD 的位置 */
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 460px) {
   body.touch #cards {
-    bottom: calc(128px + env(safe-area-inset-bottom));
+    top: calc(58px + env(safe-area-inset-top));
   }
 
   .cardchip {

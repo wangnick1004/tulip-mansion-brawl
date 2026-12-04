@@ -53,6 +53,16 @@ const PALETTE = {
   blooms: [0xf05a7e, 0xffd23f, 0xff8fb1, 0xb07ce8, 0xff9a52, 0xffffff, 0xe8344e],
 };
 
+/**
+ * 牆與擺設的高度。
+ *
+ * 牆原本 2.6 高：鏡頭從南邊斜看，站在牆北側的角色下半身與攻擊扇形會被牆擋住
+ * （實機截圖：角色站在門口，扇形整個被牆蓋掉）。降到 1.2，最多只遮到腳。
+ * 擺設更矮，俯視角不會被傢俱擋住。
+ */
+const WALL_HEIGHT = 1.2;
+const PROP_HEIGHT = 0.7;
+
 /** 感染時斑駁條紋的顏色——花青素被抑制後露出的底色 */
 const STREAK_COLOR = 0xf4efe6;
 
@@ -244,7 +254,7 @@ export class Scene {
     for (const w of WALLS) {
       const sx = w.max[0] - w.min[0];
       const sz = w.max[1] - w.min[1];
-      const y = w.prop ? 0.9 : 2.6;
+      const y = w.prop ? PROP_HEIGHT : WALL_HEIGHT;
       const along = sx >= sz ? 'x' : 'z';
       const len = Math.max(sx, sz);
       const rows = w.prop ? Math.max(1, Math.floor(Math.min(sx, sz) / 0.5)) : 1;
@@ -345,8 +355,7 @@ export class Scene {
     const propGeos = [];
 
     for (const w of WALLS) {
-      // 牆高 2.6，室內擺設只有 0.9，避免俯視角被傢俱擋住玩家
-      const height = w.prop ? 0.9 : 2.6;
+      const height = w.prop ? PROP_HEIGHT : WALL_HEIGHT;
       const sx = w.max[0] - w.min[0];
       const sz = w.max[1] - w.min[1];
 

@@ -53,8 +53,13 @@ export const PLAYER = {
 
   /** 近戰攻擊 */
   attackDamage: 18, // [D]
-  attackRange: 1.9, // [D]
-  attackArcCos: 0.4, // 攻擊扇形的 cos 閾值，約 ±66 度 [D]
+  /*
+   * 實機回饋「加大攻擊範圍，不要玩起來那麼難受」：
+   * 射程 1.9 → 2.8、扇形 ±66° → ±78°。所有角色一起變大，規則仍然一致；
+   * 打架變容易會稀釋答題的優勢，所以答題獎勵同步提高（見 QUIZ.bulbReward）。
+   */
+  attackRange: 2.8, // [D]
+  attackArcCos: 0.2, // 攻擊扇形的 cos 閾值，約 ±78 度 [D]
   attackCooldownTicks: 9, // 0.45 秒 [D]
 
   /**
@@ -139,7 +144,7 @@ export const QUIZ = {
    * 會答題的電腦球根反而比只打架的少，答題就變成一種懲罰。
    * 直接給球根，才能讓「認真答題的人明顯勝出」這個教學目標成立。
    */
-  bulbReward: { basic: 6, advanced: 11 },
+  bulbReward: { basic: 10, advanced: 18 },
   /**
    * 選卡的時限：一分鐘。null 表示不限時。
    *
