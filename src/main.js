@@ -10,7 +10,9 @@ import { Scene } from './render/scene.js';
 import { Hud, interactBlockReason, renderIntro } from './render/hud.js';
 import { InputController } from './input/keyboard.js';
 import { TouchController, isTouchDevice } from './input/touch.js';
-import { DT } from './sim/constants.js';
+import { DT, TICK_RATE, MATCH_TICKS } from './sim/constants.js';
+import { Sfx } from './render/audio.js';
+import { leaderboard } from './sim/simulation.js';
 import { CARDS_BY_ID, describeCard } from './sim/cards.js';
 import questionBank from '../data/questions.json';
 
@@ -18,6 +20,22 @@ const SELF_ID = 'you';
 const questions = questionBank.questions;
 
 const canvas = document.getElementById('view');
+
+/* ── 音效 ── 瀏覽器規定要先有使用者操作才能出聲，所以第一次點擊時喚醒 */
+const sfx = new Sfx();
+const soundBtn = document.getElementById('sound');
+function renderSoundBtn() {
+  soundBtn.textContent = sfx.enabled ? '🔊' : '🔇';
+  soundBtn.setAttribute('aria-label', sfx.enabled ? '關閉音效' : '開啟音效');
+}
+renderSoundBtn();
+soundBtn.addEventListener('click', () => {
+  sfx.unlock();
+  sfx.setEnabled(!sfx.enabled);
+  renderSoundBtn();
+});
+addEventListener('pointerdown', () => sfx.unlock(), { once: true, capture: true });
+addEventListener('touchstart', () => sfx.unlock(), { once: true, capture: true, passive: true });
 const scene = new Scene(canvas);
 
 // 先把 Blender 模型載進來再開始。載入失敗不會擋住遊戲，
@@ -171,7 +189,10 @@ function closeIntro() {
   introSeen = true;
 }
 let introSeen = false;
-document.getElementById('intro-go').addEventListener('click', closeIntro);
+document.getElementById('intro-go').addEventListener('click', () => {
+  sfx.unlock();
+  closeIntro();
+});
 document.getElementById('help').addEventListener('click', openIntro);
 
 startMatch();
@@ -231,6 +252,17 @@ function handleEvents(state) {
   scene.effects.handleEvents(state, SELF_ID);
   // 角色動畫（揮擊前傾、旋風轉圈、被打閃紅、倒下、重生）
   scene.onEvents(state);
+  sfx.handleEvents(state, SELF_ID);
+
+  // 最後十秒每秒滴答一聲
+  const left = Math.ceil((MATCH_TICKS - state.tick) / TICK_RATE);
+  if (left <= 10 && left > 0 && state.tick % TICK_RATE === 0 && sfx.ready()) sfx.tick(left <= 3);
+
+  for (const e of state.events) {
+    if (e.type === 'match_end' && sfx.ready()) {
+      sfx.fanfare(leaderboard(state)[0]?.id === SELF_ID);
+    }
+  }
 
   for (const e of state.events) {
     if (e.type === 'quiz_wrong' && e.playerId === SELF_ID) {

@@ -21,18 +21,9 @@ import { ARENA, ROOMS, WALLS, QUIZ_STATIONS } from '../sim/arena.js';
 import { BULB, INFECTION, LOW_HP_RATIO, QUIZ } from '../sim/constants.js';
 import { currentRadius, showsSymptoms } from '../sim/simulation.js';
 import { loadModels, splitByMaterial, cloneWithMaterials } from './assets.js';
-import { Effects } from './effects.js';
+import { Effects, TULIP_HEX } from './effects.js';
 
-const COLOR_HEX = {
-  red: 0xd1434a,
-  white: 0xf0ece4,
-  yellow: 0xe8c54b,
-  purple: 0x8d6bc4,
-  pink: 0xe08ab0,
-  orange: 0xe08a46,
-  crimson: 0xa32b3c,
-  magenta: 0xc4559e,
-};
+const COLOR_HEX = TULIP_HEX;
 
 /**
  * 場景配色：明亮的春日花園。
@@ -201,7 +192,7 @@ export class Scene {
     this.buildPetals();
 
     /** 攻擊範圍指示與各種特效 */
-    this.effects = new Effects(this.scene);
+    this.effects = new Effects(this.scene, this.camera, this.canvas);
     /** 這一幀的鏡頭震動位移 */
     this.shakeOffset = { x: 0, z: 0 };
 

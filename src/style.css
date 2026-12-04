@@ -1089,6 +1089,18 @@ body.touch #moves {
   width: max-content;
   box-shadow: 0 2px 10px rgba(120, 70, 60, 0.12);
 }
+#sound {
+  pointer-events: auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: rgba(210, 74, 120, 0.12);
+  font-size: 14px;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+}
 #help {
   pointer-events: auto;
   width: 28px;
@@ -1293,3 +1305,27 @@ body:not(.touch) #intro .touch-only {
 #leader-mark.onscreen .arrow {
   display: none;
 }
+
+/* 傷害數字：深色描邊，亮地板上也看得清楚 */
+#dmg-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  overflow: hidden;
+}
+.dmg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-weight: 900;
+  font-size: 17px;
+  color: #fff;
+  white-space: nowrap;
+  text-shadow: 0 0 3px rgba(60, 20, 10, 0.9), 0 2px 0 rgba(60, 20, 10, 0.8);
+  will-change: transform, opacity;
+}
+.dmg.deal { color: #ffd23f; font-size: 21px; }
+.dmg.hurt { color: #ff4a4a; font-size: 21px; }
+.dmg.other { font-size: 14px; opacity: 0.85; }
+.dmg.ko { color: #ff2d7a; font-size: 24px; }
