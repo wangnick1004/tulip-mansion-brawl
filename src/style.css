@@ -1587,3 +1587,153 @@ body.chatting #chat-log .msg {
     top: 48px;
   }
 }
+
+
+/* ───────── 第十二輪：被動技能收在排名左邊 ───────── */
+/*
+ * 排名與被動技能按鈕包在同一個右上角容器裡，按鈕永遠緊貼排名左邊。
+ * 被動卡平常只是一顆小按鈕，點了才往下展開清單，不再佔滿畫面。
+ */
+#topright {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+#topright #leaderboard {
+  position: static;
+}
+#passives {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: auto;
+}
+#passives.hidden {
+  display: none;
+}
+#passive-btn {
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+#passive-btn b {
+  color: var(--accent);
+}
+#passive-btn .caret {
+  display: inline-block;
+  margin-left: 4px;
+  transition: transform 0.15s;
+}
+#passives.open #passive-btn {
+  border-color: var(--accent);
+}
+#passives.open .caret {
+  transform: rotate(180deg);
+}
+#passive-list {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 6px 10px;
+  max-height: min(60vh, 320px);
+  overflow-y: auto;
+  min-width: 140px;
+  box-shadow: 0 4px 14px rgba(80, 40, 30, 0.12);
+}
+#passive-list.hidden {
+  display: none;
+}
+#passive-list .prow {
+  padding: 4px 0;
+  border-bottom: 1px dashed var(--line);
+  font-size: 12px;
+  line-height: 1.3;
+}
+#passive-list .prow:last-child {
+  border-bottom: 0;
+}
+#passive-list .prow small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* 手機：主動技能只顯示鍵號、名稱、冷卻，說明文字省掉，晶片才不會疊成兩三排 */
+@media (pointer: coarse) {
+  #topright {
+    top: calc(10px + env(safe-area-inset-top));
+    right: calc(10px + env(safe-area-inset-right));
+    gap: 6px;
+  }
+  body.touch .cardchip.active .what {
+    display: none;
+  }
+  body.touch .cardchip.active {
+    min-height: 0;
+    min-width: 0;
+    padding: 8px 11px;
+  }
+}
+/* 橫放的手機很矮：清單只到攻擊鍵上緣，多的捲動 */
+@media (pointer: coarse) and (max-height: 460px) {
+  #passive-list {
+    max-height: calc(100dvh - 200px);
+    min-height: 90px;
+  }
+}
+#topright {
+  z-index: 6;
+}
+
+/* 聊天鍵旁邊的改名鍵：顯示目前的名字，點了用同一個輸入框改 */
+#chat-dock .dock-row {
+  display: flex;
+  gap: 6px;
+}
+#rename-btn {
+  pointer-events: auto;
+  max-width: 150px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 251, 246, 0.9);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(80, 40, 30, 0.12);
+}
+#chat-box.renaming #chat-quick {
+  display: none;
+}
+
+/* 直式畫面窄：被動技能按鈕改放在排名下面，不和頂列擠在同一排 */
+@media (orientation: portrait) {
+  #topright {
+    flex-direction: column-reverse;
+    align-items: flex-end;
+  }
+}
+/* 直式而且窄：頂列已經佔滿寬度，排名改放在頂列下面，不要蓋住音樂與說明鍵 */
+@media (orientation: portrait) and (max-width: 560px) {
+  #topright {
+    top: calc(58px + env(safe-area-inset-top));
+  }
+}

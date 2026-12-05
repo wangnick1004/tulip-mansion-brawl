@@ -53,6 +53,10 @@ export class Hud {
      * 所以 .pressed 的按壓效果永遠看不到——這正是「按鈕沒有手感」的一部分。
      * 現在晶片只在內容改變時重建，監聽器綁在不會消失的容器上。
      */
+    // 被動技能：平常只顯示一顆小按鈕，點了才展開清單，再點一次收起
+    $('passive-btn').addEventListener('click', () => this.togglePassives());
+    $('passive-list').addEventListener('click', () => this.togglePassives(false));
+
     const cards = $('cards');
     cards.addEventListener('pointerdown', (ev) => {
       const chip = ev.target.closest('.cardchip[data-id]');
@@ -160,6 +164,14 @@ export class Hud {
     }
   }
 
+  togglePassives(open) {
+    const list = $('passive-list');
+    const show = open ?? list.classList.contains('hidden');
+    list.classList.toggle('hidden', !show);
+    $('passives').classList.toggle('open', show);
+    $('passive-btn').setAttribute('aria-expanded', String(show));
+  }
+
   updateCards(state, self) {
     const el = $('cards');
     const actives = self.loadout.actives;
@@ -191,16 +203,25 @@ export class Hud {
         el.appendChild(div);
       });
 
-      // 被動卡也顯示出來，讓玩家知道自己拿了什麼
+      /*
+       * 被動卡不放在技能列：卡一多就把整個畫面蓋住（第十二輪回饋）。
+       * 改成排名左邊一顆收起來的按鈕，點了才展開。
+       */
+      const list = $('passive-list');
+      list.innerHTML = '';
+      let total = 0;
       for (const [id, n] of passives) {
         const card = CARDS_BY_ID.get(id);
-        const div = document.createElement('div');
-        div.className = 'cardchip passive';
-        div.innerHTML =
-          `${card.name}${n > 1 ? ` ×${n}` : ''}` +
-          `<small class="what">${describeCard(card).short}</small>`;
-        el.appendChild(div);
+        total += n;
+        const row = document.createElement('div');
+        row.className = 'prow';
+        row.innerHTML =
+          `<b>${card.name}${n > 1 ? ` ×${n}` : ''}</b>` + `<small>${describeCard(card).short}</small>`;
+        list.appendChild(row);
       }
+      $('passives').classList.toggle('hidden', passives.length === 0);
+      $('passive-btn').innerHTML = `🛡 被動 <b>${total}</b><span class="caret">▾</span>`;
+      if (passives.length === 0) this.togglePassives(false);
     }
 
     for (const chip of el.querySelectorAll('.cardchip[data-id]')) {

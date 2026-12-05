@@ -39,7 +39,10 @@
       <!-- 聊天：最近幾則訊息浮在左邊，幾秒後淡出 -->
       <div id="chat-dock">
         <div id="chat-log" aria-live="polite"></div>
-        <button id="chat-btn" aria-label="聊天">💬 聊天</button>
+        <div class="dock-row">
+          <button id="chat-btn" aria-label="聊天">💬 聊天</button>
+          <button id="rename-btn" aria-label="改名字">✏️ <span id="rename-label"></span></button>
+        </div>
       </div>
       <form id="chat-box" class="hidden" autocomplete="off">
         <div id="chat-quick">
@@ -58,7 +61,14 @@
       <!-- 每個角色頭上的名字 -->
       <div id="names"></div>
 
-      <ol id="leaderboard"></ol>
+      <!-- 右上角：被動技能（收起來的小按鈕，點了才展開）＋排名 -->
+      <div id="topright">
+        <div id="passives" class="hidden">
+          <button type="button" id="passive-btn" aria-expanded="false"></button>
+          <div id="passive-list" class="hidden"></div>
+        </div>
+        <ol id="leaderboard"></ol>
+      </div>
 
       <div id="cards"></div>
 

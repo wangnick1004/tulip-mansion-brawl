@@ -128,6 +128,19 @@ const BASE_RADIUS = 0.55;
  *
  * 自己的血條永遠顯示；對手只在受過傷時顯示，滿血時不顯示，避免八條血條把畫面塞滿。
  */
+/** 角色不能躲在這些 HUD 面板後面（見 keepSelfOnScreen） */
+const HUD_OBSTACLES = [
+  '#topbar',
+  '#topright',
+  '#chat-dock',
+  '#cards',
+  '#moves',
+  '#btn-interact',
+  '#btn-spin',
+  '#btn-shoot',
+  '#btn-attack',
+];
+
 const HP_BAR = {
   width: 2.1,
   height: 0.32,
@@ -192,7 +205,8 @@ export class Scene {
     // 手機的 devicePixelRatio 常常是 3，照單全收等於多畫好幾倍的像素。
     // 這個場景是低多邊形，瓶頸在填充率，所以觸控裝置降到 1.5。
     const coarse = matchMedia('(pointer: coarse)').matches;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.5 : 2));
+    this.maxPixelRatio = Math.min(devicePixelRatio, coarse ? 1.5 : 2);
+    this.renderer.setPixelRatio(this.maxPixelRatio);
 
     /*
      * 光影：即時陰影 + 色調映射。
@@ -297,27 +311,65 @@ export class Scene {
     lawn.receiveShadow = true;
     this.scene.add(lawn);
 
-    const base = new THREE.Mesh(
-      new THREE.PlaneGeometry(ARENA.width, ARENA.depth),
-      new THREE.MeshStandardMaterial({ color: PALETTE.floor, roughness: 0.95 }),
-    );
-    base.rotation.x = -Math.PI / 2;
-    base.receiveShadow = true;
-    this.scene.add(base);
-
+    /*
+     * 室內地板：走廊底色＋四個房間各自的顏色，合併成**一個**網格、一次 draw call。
+     *
+     * 地板佔滿整個畫面，是最吃「填充率」的東西，手機的瓶頸就在這裡：
+     * 改用 Lambert（比 Standard 便宜很多的光照）並用頂點色區分房間。
+     * 再貼一張很淡的磁磚紋理（世界座標 2×2 一格），移動時才有「在地上跑」的參照。
+     */
+    const parts = [];
+    const addPlane = (cx, cz, w, d, y, hex) => {
+      const g = new THREE.PlaneGeometry(w, d);
+      g.rotateX(-Math.PI / 2);
+      g.translate(cx, y, cz);
+      const pos = g.attributes.position;
+      const uv = g.attributes.uv;
+      const col = new THREE.Color(hex);
+      const colors = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        uv.setXY(i, pos.getX(i) / 2, pos.getZ(i) / 2);
+        colors.set([col.r, col.g, col.b], i * 3);
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      parts.push(g);
+    };
+    addPlane(0, 0, ARENA.width, ARENA.depth, 0, PALETTE.floor);
     // 四個區域各自的地板色，讓玩家一眼看出自己在哪個房間
     for (const r of ROOMS) {
       const w = r.max[0] - r.min[0];
       const d = r.max[1] - r.min[1];
-      const mesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(w, d),
-        new THREE.MeshStandardMaterial({ color: PALETTE.rooms[r.id], roughness: 0.95 }),
-      );
-      mesh.rotation.x = -Math.PI / 2;
-      mesh.position.set((r.min[0] + r.max[0]) / 2, 0.02, (r.min[1] + r.max[1]) / 2);
-      mesh.receiveShadow = true;
-      this.scene.add(mesh);
+      addPlane((r.min[0] + r.max[0]) / 2, (r.min[1] + r.max[1]) / 2, w, d, 0.02, PALETTE.rooms[r.id]);
     }
+    const floor = new THREE.Mesh(
+      mergeGeometries(parts, false),
+      new THREE.MeshLambertMaterial({ vertexColors: true, map: this.makeTileTexture() }),
+    );
+    floor.receiveShadow = true;
+    this.scene.add(floor);
+  }
+
+  /** 很淡的磁磚紋理：白底、細縫、一點點雜訊。乘上地板色之後只剩隱約的格線 */
+  makeTileTexture() {
+    const N = 128;
+    const c = document.createElement('canvas');
+    c.width = c.height = N;
+    const g = c.getContext('2d');
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, N, N);
+    const rand = mulberry(3);
+    for (let i = 0; i < 900; i++) {
+      g.fillStyle = `rgba(120,90,70,${0.02 + rand() * 0.03})`;
+      g.fillRect(rand() * N, rand() * N, 2, 2);
+    }
+    g.fillStyle = 'rgba(110,80,60,0.13)';
+    g.fillRect(0, 0, N, 2);
+    g.fillRect(0, 0, 2, N);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+    return tex;
   }
 
   /**
@@ -1238,51 +1290,137 @@ export class Scene {
   }
 
   /**
-   * 實機回饋：「角色走到螢幕下方就消失」。
+   * 自己的角色永遠要看得到，而且不能被 HUD 蓋住。
    *
-   * 俯視鏡頭的畫面不是上下對稱的，越靠近畫面下緣，看得到的地面越窄；
-   * 鏡頭又會在場地邊界停住。兩者疊在一起，角色走到場地南邊或角落就被推出畫面。
-   * 這裡直接在螢幕座標檢查：腳超出安全框就把鏡頭往那邊挪，跑兩次就收斂。
-   * 下緣留比較多，因為手機的按鍵在那裡。
+   * 先前用固定比例的安全框，但 HUD 的大小會變（排名、被動技能清單、聊天訊息、
+   * 手機的攻擊鍵），角色走到右上角就會躲在排名後面（第十二輪回饋）。
+   * 現在直接讀 HUD 元素在螢幕上的實際位置：角色的外框（腳到名字標籤）和哪個
+   * 面板重疊，就把鏡頭往「最短能讓開」的方向挪；同時不准超出螢幕邊緣。
+   * 跑幾次就收斂。
    */
   keepSelfOnScreen(self, r) {
     const a = this.playerMeshes.get(self.id)?.anim;
     const px = a?.rx ?? self.x;
     const pz = a?.rz ?? self.z;
     const cam = this.camera;
+    const W = this.canvas.clientWidth || 1;
+    const H = this.canvas.clientHeight || 1;
     const vHalf = Math.tan(THREE.MathUtils.degToRad(CAMERA.fov) / 2);
     const hHalf = vHalf * cam.aspect;
-    const tilt = THREE.MathUtils.degToRad(CAMERA.tiltDeg);
-    const head = 2.0 * (r / BASE_RADIUS);
-    const SAFE = { side: 0.78, bottom: -0.62, top: 0.78 };
+    const sinTilt = Math.sin(THREE.MathUtils.degToRad(CAMERA.tiltDeg));
+    const scale = r / BASE_RADIUS;
+    const labelY = HP_BAR.lift * scale + 0.5;
+    const obstacles = this.hudObstacles();
+    const M = 6; // 離螢幕邊緣至少幾像素
     this._kp ??= new THREE.Vector3();
     this._kf ??= new THREE.Vector3();
-    for (let i = 0; i < 3; i++) {
+    const toPx = (v) => ({ x: ((v.x + 1) / 2) * W, y: ((1 - v.y) / 2) * H });
+
+    for (let i = 0; i < 5; i++) {
       cam.position.set(this.camTarget.x, this.camHeight, this.camTarget.z + this.camBack);
       cam.lookAt(this.camTarget.x, 1.0, this.camTarget.z);
       cam.updateMatrixWorld();
       cam.getWorldDirection(this._kf);
       const depth = this._kp.set(px, 0, pz).sub(cam.position).dot(this._kf);
-      const feet = this._kp.set(px, 0.1, pz).project(cam);
-      let moved = false;
-      // 手機右下角是攻擊鍵群，角色在畫面下半部時右邊要多留一些
-      const touchRight = document.body.classList.contains('touch') && feet.y < 0.1 ? 0.42 : SAFE.side;
-      const limit = feet.x > 0 ? touchRight : SAFE.side;
-      if (Math.abs(feet.x) > limit) {
-        this.camTarget.x += (feet.x - Math.sign(feet.x) * limit) * depth * hHalf;
-        moved = true;
+      const feet = toPx(this._kp.set(px, 0.05, pz).project(cam));
+      const side = toPx(this._kp.set(px + r * 1.1, 0.05, pz).project(cam));
+      // 頭頂再往上：血條與名字標籤（約 30 像素高）也要露出來
+      const top = toPx(this._kp.set(px, labelY, pz).project(cam));
+      // 靠近螢幕左右邊時透視會讓頭頂往外歪，外框要同時包住腳和頭頂
+      const half = Math.max(22, side.x - feet.x);
+      const box = {
+        l: Math.min(feet.x, top.x) - half,
+        r: Math.max(feet.x, top.x) + half,
+        t: top.y - 30,
+        b: feet.y + Math.max(12, half * 0.5), // 腳下的光圈也要露出來
+      };
+
+      // dx > 0：角色要往右移；dy > 0：角色要往下移（螢幕座標）
+      // 先處理螢幕邊緣（多推 1 像素，避免每次只推一點點、永遠收斂不完），
+      // 再用推過之後的外框檢查 HUD 面板，兩者同一輪算完
+      let dx = 0;
+      let dy = 0;
+      if (box.r - box.l < W - 2 * M) {
+        if (box.l < M) dx = M + 1 - box.l;
+        else if (box.r > W - M) dx = W - M - 1 - box.r;
       }
-      if (feet.y < SAFE.bottom) {
-        this.camTarget.z += ((SAFE.bottom - feet.y) * depth * vHalf) / Math.sin(tilt);
-        moved = true;
+      if (box.b - box.t < H - 2 * M) {
+        if (box.t < M) dy = M + 1 - box.t;
+        else if (box.b > H - M) dy = H - M - 1 - box.b;
       }
-      const top = this._kp.set(px, head, pz).project(cam);
-      if (top.y > SAFE.top) {
-        this.camTarget.z -= ((top.y - SAFE.top) * depth * vHalf) / Math.sin(tilt);
-        moved = true;
+      box.l += dx;
+      box.r += dx;
+      box.t += dy;
+      box.b += dy;
+
+      /*
+       * 找「挪最少就不被任何面板蓋住」的位置。
+       * 一次只躲一個面板會在相鄰的按鈕之間跳來跳去（躲開答題又撞上花粉），
+       * 所以把每個面板四個邊能對齊的位移組合起來全部試一次：
+       * 先比剩下的重疊面積，再比挪動的距離。
+       */
+      const overlap = (bx) => {
+        let sum = 0;
+        for (const o of obstacles) {
+          const w = Math.min(bx.r, o.r) - Math.max(bx.l, o.l);
+          const h = Math.min(bx.b, o.b) - Math.max(bx.t, o.t);
+          if (w > 0 && h > 0) sum += w * h;
+        }
+        return sum;
+      };
+      if (overlap(box) > 0) {
+        const xs = [0];
+        const ys = [0];
+        for (const o of obstacles) {
+          xs.push(o.l - box.r - 1, o.r - box.l + 1);
+          ys.push(o.t - box.b - 1, o.b - box.t + 1);
+        }
+        let best = null;
+        for (const cx of xs) {
+          if (box.l + cx < M || box.r + cx > W - M) continue;
+          for (const cy of ys) {
+            if (box.t + cy < M || box.b + cy > H - M) continue;
+            const moved = { l: box.l + cx, r: box.r + cx, t: box.t + cy, b: box.b + cy };
+            const score = overlap(moved) * 1000 + Math.hypot(cx, cy);
+            if (!best || score < best.score) best = { score, cx, cy };
+          }
+        }
+        if (best) {
+          dx += best.cx;
+          dy += best.cy;
+        }
       }
-      if (!moved) break;
+      if (!dx && !dy) break;
+      // 角色往右移 = 鏡頭往左移；角色往下移 = 鏡頭往北（-z）移
+      this.camTarget.x -= ((2 * dx) / W) * depth * hHalf;
+      this.camTarget.z -= ((2 * dy) / H) * depth * vHalf / sinTilt;
     }
+  }
+
+  /**
+   * 會蓋住畫面的 HUD 面板在 canvas 上的位置（像素）。
+   * getBoundingClientRect 會逼瀏覽器排版，所以每 0.25 秒才重新量一次。
+   */
+  hudObstacles() {
+    const now = performance.now();
+    if (this._obs && now - this._obsAt < 250) return this._obs;
+    this._obsAt = now;
+    const c = this.canvas.getBoundingClientRect();
+    const PAD = 6;
+    this._obs = [];
+    for (const sel of HUD_OBSTACLES) {
+      for (const el of document.querySelectorAll(sel)) {
+        const b = el.getBoundingClientRect();
+        if (b.width < 2 || b.height < 2) continue; // 隱藏中
+        this._obs.push({
+          l: b.left - c.left - PAD,
+          r: b.right - c.left + PAD,
+          t: b.top - c.top - PAD,
+          b: b.bottom - c.top + PAD,
+        });
+      }
+    }
+    return this._obs;
   }
 
   /**
@@ -1333,7 +1471,52 @@ export class Scene {
   }
 
   render() {
+    this.adaptQuality();
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /**
+   * 自動調整畫質：每 2 秒量一次幀率。
+   *  - 低於 45 fps：解析度每次降 0.25（最低 1×）；已經是 1× 還是卡，陰影貼圖減半。
+   *  - 連續 6 秒都很順（> 57 fps）：解析度升回去，最高到原本的上限。
+   * 分頁在背景時 requestAnimationFrame 會暫停，那段不算。
+   */
+  adaptQuality() {
+    const now = performance.now();
+    if (this._qStart === undefined) {
+      this._qStart = now;
+      this._qFrames = 0;
+      this._qGood = 0;
+      return;
+    }
+    this._qFrames++;
+    const span = now - this._qStart;
+    if (span < 2000) return;
+    const fps = (this._qFrames * 1000) / span;
+    this._qStart = now;
+    this._qFrames = 0;
+    if (span > 4000 || document.hidden) return;
+
+    const cur = this.renderer.getPixelRatio();
+    if (fps < 45) {
+      this._qGood = 0;
+      if (cur > 1.01) {
+        this.renderer.setPixelRatio(Math.max(1, cur - 0.25));
+        this.resize();
+      } else if (this.keyLight.shadow.mapSize.x > 512) {
+        this.keyLight.shadow.mapSize.set(512, 512);
+        this.keyLight.shadow.map?.dispose();
+        this.keyLight.shadow.map = null;
+      }
+    } else if (fps > 57 && cur < this.maxPixelRatio - 0.01) {
+      if (++this._qGood >= 3) {
+        this._qGood = 0;
+        this.renderer.setPixelRatio(Math.min(this.maxPixelRatio, cur + 0.25));
+        this.resize();
+      }
+    } else {
+      this._qGood = 0;
+    }
   }
 }
 

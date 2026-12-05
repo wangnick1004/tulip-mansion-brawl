@@ -17,6 +17,7 @@ import { leaderboard } from './sim/simulation.js';
 import { CARDS_BY_ID, describeCard } from './sim/cards.js';
 import { NetClient, DEFAULT_SERVER } from './net/client.js';
 import { cleanName, cleanText, NAME_MAX, CHAT_MAX } from './net/protocol.js';
+import { randomName } from './net/names.js';
 import { emptyCommand } from './sim/simulation.js';
 import questionBank from '../data/questions.json';
 
@@ -212,18 +213,7 @@ function closeIntro() {
 let introSeen = false;
 document.getElementById('intro-go').addEventListener('click', () => {
   sfx.unlock();
-  const name = cleanName(nameInput.value);
-  if (name && name !== playerName) {
-    playerName = name;
-    try {
-      localStorage.setItem('tulipName', name);
-    } catch {
-      /* 私密瀏覽 */
-    }
-    if (net) net.setName(name);
-    const me = match.state.players.find((p) => p.id === OFFLINE_ID);
-    if (me) me.name = name;
-  }
+  applyName(nameInput.value);
   closeIntro();
   if (!net || netState === 'offline') {
     roomTry = 0;
@@ -296,9 +286,38 @@ try {
 } catch {
   /* 私密瀏覽 */
 }
+// 第一次來：先送一個有點荒謬的名字，開始畫面和遊戲中都可以改
+if (!playerName) {
+  playerName = randomName();
+  saveName(playerName);
+}
 const nameInput = document.getElementById('name-input');
 nameInput.maxLength = NAME_MAX;
 nameInput.value = playerName;
+const renameLabel = document.getElementById('rename-label');
+renameLabel.textContent = playerName;
+
+function saveName(name) {
+  try {
+    localStorage.setItem('tulipName', name);
+  } catch {
+    /* 私密瀏覽 */
+  }
+}
+
+/** 改名字：線上通知伺服器，單機直接改自己的角色 */
+function applyName(raw) {
+  const name = cleanName(raw);
+  if (!name || name === playerName) return false;
+  playerName = name;
+  saveName(name);
+  nameInput.value = name;
+  renameLabel.textContent = name;
+  if (net) net.setName(name);
+  const me = match.state.players.find((p) => p.id === OFFLINE_ID);
+  if (me) me.name = name;
+  return true;
+}
 
 /* ── 邀請朋友：複製網址，手機直接叫出分享選單 ── */
 document.getElementById('invite').addEventListener('click', async () => {
@@ -323,6 +342,8 @@ const chatBox = document.getElementById('chat-box');
 const chatInput = document.getElementById('chat-input');
 chatInput.maxLength = CHAT_MAX;
 let chatOpen = false;
+/** 聊天框也拿來改名字：同一個輸入框，送出時改的是名字而不是聊天 */
+let renaming = false;
 
 function addChat(entry, fresh) {
   const row = document.createElement('div');
@@ -346,18 +367,26 @@ function addChat(entry, fresh) {
   }
 }
 
-function openChat() {
-  if (!net?.online) {
+function openChat(rename = false) {
+  if (!rename && !net?.online) {
     hud.toast('聊天室要連上線上房間才能用');
     return;
   }
   chatOpen = true;
+  renaming = rename;
+  chatBox.classList.toggle('renaming', rename);
+  chatInput.maxLength = rename ? NAME_MAX : CHAT_MAX;
+  chatInput.placeholder = rename ? `新名字（最多 ${NAME_MAX} 個字，Enter 確定）` : '說點什麼…（Enter 送出）';
+  chatInput.value = rename ? playerName : '';
   document.body.classList.add('chatting');
   chatBox.classList.remove('hidden');
   chatInput.focus();
+  if (rename) chatInput.select();
 }
 function closeChat() {
   chatOpen = false;
+  renaming = false;
+  chatInput.value = '';
   document.body.classList.remove('chatting');
   chatBox.classList.add('hidden');
   chatInput.blur();
@@ -366,16 +395,23 @@ function sendChat(text) {
   const t = cleanText(text, CHAT_MAX);
   if (t) net?.sendChat(t);
 }
-document.getElementById('chat-btn').addEventListener('click', () => (chatOpen ? closeChat() : openChat()));
+document.getElementById('chat-btn').addEventListener('click', () => (chatOpen && !renaming ? closeChat() : openChat()));
+document.getElementById('rename-btn').addEventListener('click', () => (chatOpen && renaming ? closeChat() : openChat(true)));
 chatBox.addEventListener('submit', (e) => {
   e.preventDefault();
-  sendChat(chatInput.value);
-  chatInput.value = '';
+  if (renaming) {
+    if (applyName(chatInput.value) && !net?.online) hud.toast(`你現在叫「${playerName}」`);
+  } else {
+    sendChat(chatInput.value);
+  }
   closeChat();
 });
 document.getElementById('chat-close').addEventListener('click', closeChat);
 // 點遊戲畫面就收起聊天框
-canvas.addEventListener('pointerdown', () => chatOpen && closeChat());
+canvas.addEventListener('pointerdown', () => {
+  if (chatOpen) closeChat();
+  hud.togglePassives(false);
+});
 for (const b of document.querySelectorAll('#chat-quick button:not(#chat-close)')) {
   b.addEventListener('click', () => {
     sendChat(b.textContent);

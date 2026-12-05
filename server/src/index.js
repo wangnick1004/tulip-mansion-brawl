@@ -22,6 +22,7 @@ import {
   cleanText,
   CHAT_MAX,
 } from '../../src/net/protocol.js';
+import { randomName } from '../../src/net/names.js';
 import questionBank from '../../data/questions.json';
 
 /** 允許連線的網頁來源：正式網站與本機開發 */
@@ -105,7 +106,7 @@ export class Room extends DurableObject {
     if (msg.t === 'hello' && !c.id) {
       this.ensureMatch();
       const id = `h${Date.now().toString(36)}${(this.nextId++).toString(36)}`;
-      const name = cleanName(msg.name) || `玩家${this.nextId}`;
+      const name = cleanName(msg.name) || randomName();
       const p = this.match.addHuman(id, name);
       if (!p) {
         send(ws, { t: 'full' });
